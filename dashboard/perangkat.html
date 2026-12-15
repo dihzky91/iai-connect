@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Perangkat | IAI Connect</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <script src="/perangkat.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="frame masthead-inner">
+      <span class="wordmark">IAI <strong>Connect</strong></span>
+      <span class="environment">Lingkungan lokal</span>
+    </div>
+  </header>
+  <nav class="frame dashboard-nav" aria-label="Menu dashboard">
+    <a href="/">Antrean</a>
+    <a href="/perangkat" aria-current="page">Perangkat</a>
+  </nav>
+  <main class="frame">
+    <div class="intro">
+      <div>
+        <h1>Perangkat</h1>
+        <p>Coba alur penyambungan WhatsApp melalui Baileys dengan perangkat uji.</p>
+      </div>
+    </div>
+    <div class="workspace">
+      <section class="queue device-panel" aria-labelledby="pairing-title">
+        <h2 id="pairing-title">Simulasi pairing</h2>
+        <div class="device-state" role="status" aria-atomic="true">
+          <strong id="pairing-status">Belum terhubung</strong>
+          <p id="pairing-description">Mulai simulasi untuk melihat tahap penyambungan perangkat.</p>
+        </div>
+        <button id="pairing-action" type="button" disabled>Mulai simulasi pairing</button>
+        <p class="simulation-note">Status simulasi direset saat halaman dimuat ulang.</p>
+      </section>
+      <aside aria-labelledby="live-title">
+        <h2 id="live-title">Uji Baileys live</h2>
+        <p>QR dan nomor WhatsApp sungguhan akan digunakan setelah uji 72 jam di Hostinger, konfirmasi dukungan koneksi dan proses dari Hostinger, serta penilaian ketentuan WhatsApp.</p>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>

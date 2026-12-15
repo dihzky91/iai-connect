@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Antrean simulasi | IAI Connect</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="frame masthead-inner">
+      <span class="wordmark">IAI <strong>Connect</strong></span>
+      <span class="environment">Lingkungan lokal</span>
+    </div>
+  </header>
+  <nav class="frame dashboard-nav" aria-label="Menu dashboard">
+    <a href="/" aria-current="page">Antrean</a>
+    <a href="/perangkat">Perangkat</a>
+  </nav>
+  <main class="frame">
+    <div class="intro">
+      <div>
+        <h1>Antrean simulasi</h1>
+        <p>Buat dan proses tugas uji tanpa mengirim pesan WhatsApp.</p>
+      </div>
+      <dl class="connection" aria-label="Status sistem">
+        <div><dt>Server</dt><dd id="server-status">Memeriksa</dd></div>
+        <div><dt>Database</dt><dd id="database-status">Memeriksa</dd></div>
+      </dl>
+    </div>
+    <div class="workspace">
+      <section class="queue" aria-labelledby="queue-title">
+        <div class="queue-header">
+          <div>
+            <h2 id="queue-title">Daftar tugas</h2>
+            <p id="counts">Memuat antrean…</p>
+          </div>
+          <button id="refresh" type="button" class="secondary">Muat ulang</button>
+        </div>
+        <div id="queue-body">
+          <p id="queue-state" role="status"></p>
+          <table id="jobs" hidden>
+            <thead><tr><th scope="col">ID tugas</th><th scope="col">Status</th><th scope="col">Siap diproses (WIB)</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <p id="limit" class="limit" hidden>Menampilkan 50 tugas. Tugas yang menunggu tampil lebih dulu.</p>
+        </div>
+      </section>
+      <aside aria-labelledby="create-title">
+        <h2 id="create-title">Buat tugas</h2>
+        <form id="create">
+          <label for="delay">Jeda sebelum tugas siap (detik)</label>
+          <input id="delay" name="delay" type="number" min="0" max="86400" step="1" value="0" required aria-describedby="delay-help">
+          <p id="delay-help">Isi 0 agar tugas langsung siap diproses.</p>
+          <button id="create-button" type="submit" disabled>Tambah ke antrean</button>
+        </form>
+        <div class="processing">
+          <p>Memproses hingga 10 tugas yang sudah siap.</p>
+          <button id="drain" type="button" class="secondary" disabled>Proses antrean</button>
+        </div>
+        <p id="feedback" role="status"></p>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,7 +1,8 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import Fastify from 'fastify';
 import { createPool } from 'mysql2/promise';
-import type { ResultSetHeader } from 'mysql2';
+import type { ResultSetHeader, RowDataPacket } from 'mysql2';
 
 const { POC_TOKEN, DB_HOST, DB_USER, DB_PASSWORD, DB_NAME, PORT } = process.env;
 if (!POC_TOKEN || POC_TOKEN.length < 32 || !DB_USER || !DB_PASSWORD || !DB_NAME) {
@@ -20,11 +21,39 @@ const app = Fastify({ logger: true, bodyLimit: 4096 });
 const bootId = randomUUID();
 const digest = (value: string) => createHash('sha256').update(value).digest();
 const expectedToken = digest(`Bearer ${POC_TOKEN}`);
+const localDashboard = process.argv.includes('--local-dashboard');
+const dashboardPort = 3101;
+const dashboardAddress = `127.0.0.1:${dashboardPort}`;
+
+if (localDashboard) {
+  const assets = [
+    ['/', 'index.html', 'text/html; charset=utf-8'],
+    ['/perangkat', 'perangkat.html', 'text/html; charset=utf-8'],
+    ['/perangkat.js', 'perangkat.js', 'text/javascript; charset=utf-8'],
+    ['/dashboard.css', 'dashboard.css', 'text/css; charset=utf-8'],
+    ['/dashboard.js', 'dashboard.js', 'text/javascript; charset=utf-8'],
+  ];
+  for (const [path, file, contentType] of assets) {
+    const content = await readFile(new URL(`../dashboard/${file}`, import.meta.url));
+    app.get(path, async (request, reply) => {
+      if (request.headers.host !== dashboardAddress) return reply.code(404).send();
+      return reply
+        .header('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        .header('X-Content-Type-Options', 'nosniff')
+        .header('Cache-Control', 'no-store')
+        .type(contentType)
+        .send(content);
+    });
+  }
+}
 
 app.get('/health', async () => ({ ok: true }));
 await app.register(async (diagnostics) => {
   diagnostics.addHook('onRequest', async (request, reply) => {
-    if (!timingSafeEqual(digest(request.headers.authorization ?? ''), expectedToken)) {
+    const fromDashboard = localDashboard
+      && request.headers.host === dashboardAddress
+      && request.headers['x-iai-dashboard'] === 'local';
+    if (!fromDashboard && !timingSafeEqual(digest(request.headers.authorization ?? ''), expectedToken)) {
       return reply.code(401).send({ error: 'Unauthorized' });
     }
   });
@@ -33,6 +62,28 @@ await app.register(async (diagnostics) => {
     await db.query('SELECT 1 FROM poc_jobs LIMIT 0');
     return { bootId, uptimeSeconds: process.uptime(), rssBytes: process.memoryUsage.rss() };
   });
+
+  if (localDashboard) {
+    diagnostics.get('/jobs', async (_request, reply) => {
+      const [jobs] = await db.query<RowDataPacket[]>(`
+        SELECT id,
+          DATE_FORMAT(available_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS availableAt,
+          DATE_FORMAT(completed_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS completedAt,
+          SUM(completed_at IS NULL) OVER () AS pendingCount,
+          COUNT(completed_at) OVER () AS completedCount
+        FROM poc_jobs
+        ORDER BY completed_at IS NOT NULL,
+          CASE WHEN completed_at IS NULL THEN available_at END ASC,
+          completed_at DESC, id
+        LIMIT 50
+      `);
+      return reply.header('Cache-Control', 'no-store').send({
+        pending: Number(jobs[0]?.pendingCount ?? 0),
+        completed: Number(jobs[0]?.completedCount ?? 0),
+        jobs: jobs.map(({ id, availableAt, completedAt }) => ({ id, availableAt, completedAt })),
+      });
+    });
+  }
 
   diagnostics.put<{ Params: { id: string }; Body: { delaySeconds: number } }>(
     '/jobs/:id',
@@ -90,5 +141,8 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     });
   });
 }
-await app.listen({ host: '0.0.0.0', port: Number(PORT ?? 3000) });
+await app.listen({
+  host: localDashboard ? '127.0.0.1' : '0.0.0.0',
+  port: localDashboard ? dashboardPort : Number(PORT ?? 3000),
+});
 app.log.info({ bootId, nodeVersion: process.version }, 'PoC boot');
