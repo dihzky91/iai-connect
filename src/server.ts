@@ -6,17 +6,30 @@ import { createPool } from 'mysql2/promise';
 import type { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { adminAuth } from './admin-auth.js';
 
-const { POC_TOKEN, DB_HOST, DB_USER, DB_PASSWORD, DB_NAME, PORT } = process.env;
+const { POC_TOKEN, DB_HOST, DB_PORT, DB_TLS, DB_USER, DB_PASSWORD, DB_NAME, PORT } = process.env;
 if (!POC_TOKEN || POC_TOKEN.length < 32 || !DB_USER || !DB_PASSWORD || !DB_NAME) {
   throw new Error('Set POC_TOKEN (32+ characters), DB_USER, DB_PASSWORD and DB_NAME');
 }
 
+const dbPort = Number(DB_PORT ?? 3306);
+if (!Number.isInteger(dbPort) || dbPort < 1 || dbPort > 65535) {
+  throw new Error('DB_PORT must be an integer between 1 and 65535');
+}
+if (DB_TLS !== undefined && DB_TLS !== 'true' && DB_TLS !== 'false') {
+  throw new Error('DB_TLS must be true or false');
+}
+
 const db = createPool({
   host: DB_HOST ?? '127.0.0.1',
+  port: dbPort,
+  ssl: DB_TLS === 'true' ? { minVersion: 'TLSv1.2', rejectUnauthorized: true, verifyIdentity: true } : undefined,
   user: DB_USER,
   password: DB_PASSWORD,
   database: DB_NAME,
+  connectTimeout: 8000,
   connectionLimit: 5,
+  maxIdle: 2,
+  idleTimeout: 30_000,
   queueLimit: 10,
 });
 const app = Fastify({ logger: true, bodyLimit: 4096 });
@@ -111,7 +124,7 @@ app.register(async (diagnostics) => {
       const id = request.params.id.toLowerCase();
       await db.execute(
         `INSERT INTO poc_jobs (id, available_at)
-         VALUES (?, TIMESTAMPADD(SECOND, ?, UTC_TIMESTAMP(3)))
+         VALUES (?, DATE_ADD(UTC_TIMESTAMP(3), INTERVAL CAST(? AS SIGNED) SECOND))
          ON DUPLICATE KEY UPDATE id = id`,
         [id, request.body.delaySeconds],
       );

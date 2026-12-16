@@ -4,7 +4,7 @@
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {
-    "dev": "npm run build && node --env-file=.env dist/server.js --local-dashboard",
+    "dev": "npm run build && node --env-file-if-exists=.env --env-file-if-exists=.env.local dist/server.js --local-dashboard",
     "build": "tsc",
     "start": "node dist/server.js"
   },

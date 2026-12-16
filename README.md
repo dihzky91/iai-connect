@@ -2,6 +2,20 @@
 
 ## Panel admin
 
+Untuk memakai TiDB Cloud Starter sebagai database pengembangan, pilih **MySQL-compatible** dan salin nilai dari dialog **Connect** ke `.env.local` di root proyek.
+
+```dotenv
+DB_HOST=hostname-dari-tidb
+DB_PORT=4000
+DB_TLS=true
+DB_USER=username-lengkap-dari-tidb
+DB_PASSWORD='password-database'
+DB_NAME=iai_connect_dev
+POC_TOKEN=token-acak-minimal-32-karakter
+```
+
+Buat database `iai_connect_dev` terlebih dahulu. `npm run dev` membaca `.env.local` setelah `.env` dan memerlukan Node.js 22.9 atau lebih baru. Deployment Hostinger tetap memakai nilai database dari hPanel.
+
 Jalankan `sql/002-admin.sql` pada database pengembangan yang sudah memuat `sql/001-poc.sql`. Buat hash untuk akun pertama dari PowerShell. Prompt menyembunyikan karakter yang diketik.
 
 ```powershell
@@ -13,6 +27,8 @@ try {
     Remove-Variable inputPassword
 }
 ```
+
+Untuk akun uji di database pengembangan, tambahkan `--test-only` setelah `node scripts/admin-password.cjs` agar skrip menerima minimal 6 karakter.
 
 Salin hasil hash ke perintah berikut, lalu jalankan melalui klien database pengembangan.
 
