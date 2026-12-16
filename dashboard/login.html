@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Masuk | IAI Connect</title>
+  <link rel="stylesheet" href="/admin/dashboard.css">
+</head>
+<body>
+  <main class="frame login">
+    <h1>Masuk ke IAI Connect</h1>
+    <form action="/admin/login" method="post">
+      <label for="username">Username</label>
+      <input id="username" name="username" autocomplete="username" maxlength="100" required>
+      <label for="password">Kata sandi</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required>
+      <p role="alert"><!-- login-error --></p>
+      <button type="submit">Masuk</button>
+    </form>
+  </main>
+</body>
+</html>

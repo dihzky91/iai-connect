@@ -20,7 +20,13 @@ h1, h2, p, dl, dd { margin: 0; }
 .masthead-inner { min-height: 4rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .wordmark { font-size: 1.15rem; letter-spacing: .045em; }
 .wordmark strong { font-weight: 650; letter-spacing: -.02em; }
-.environment { color: #dfebdf; font-size: .875rem; }
+.masthead form { margin: 0; }
+.masthead .secondary { color: white; border-color: #b7cfc0; }
+.masthead :focus-visible { outline-color: #f4d6ad; }
+.login { max-width: 28rem; padding-block: clamp(2rem, 8vw, 5rem); }
+.login input + label { margin-top: 1rem; }
+.login [role="alert"]:not(:empty) { margin-top: .75rem; color: var(--error); }
+.login button { width: 100%; margin-top: 1rem; }
 .dashboard-nav { display: flex; flex-wrap: wrap; gap: .5rem 1rem; border-bottom: 1px solid var(--line); }
 .dashboard-nav a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: .45rem; color: var(--green); }
 .dashboard-nav a[aria-current="page"] { border-bottom: 2px solid var(--green); font-weight: 650; text-decoration: none; }

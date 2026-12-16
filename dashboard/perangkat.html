@@ -4,19 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Perangkat | IAI Connect</title>
-  <link rel="stylesheet" href="/dashboard.css">
-  <script src="/perangkat.js" defer></script>
+  <link rel="stylesheet" href="/admin/dashboard.css">
+  <script src="/admin/perangkat.js" defer></script>
 </head>
 <body>
   <header class="masthead">
     <div class="frame masthead-inner">
       <span class="wordmark">IAI <strong>Connect</strong></span>
-      <span class="environment">Lingkungan lokal</span>
+      <form action="/admin/logout" method="post"><button class="secondary" type="submit">Keluar</button></form>
     </div>
   </header>
   <nav class="frame dashboard-nav" aria-label="Menu dashboard">
-    <a href="/">Antrean</a>
-    <a href="/perangkat" aria-current="page">Perangkat</a>
+    <a href="/admin">Antrean</a>
+    <a href="/admin/perangkat" aria-current="page">Perangkat</a>
   </nav>
   <main class="frame">
     <div class="intro">

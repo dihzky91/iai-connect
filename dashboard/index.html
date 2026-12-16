@@ -4,19 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Antrean simulasi | IAI Connect</title>
-  <link rel="stylesheet" href="/dashboard.css">
-  <script src="/dashboard.js" defer></script>
+  <link rel="stylesheet" href="/admin/dashboard.css">
+  <script src="/admin/dashboard.js" defer></script>
 </head>
 <body>
   <header class="masthead">
     <div class="frame masthead-inner">
       <span class="wordmark">IAI <strong>Connect</strong></span>
-      <span class="environment">Lingkungan lokal</span>
+      <form action="/admin/logout" method="post"><button class="secondary" type="submit">Keluar</button></form>
     </div>
   </header>
   <nav class="frame dashboard-nav" aria-label="Menu dashboard">
-    <a href="/" aria-current="page">Antrean</a>
-    <a href="/perangkat">Perangkat</a>
+    <a href="/admin" aria-current="page">Antrean</a>
+    <a href="/admin/perangkat">Perangkat</a>
   </nav>
   <main class="frame">
     <div class="intro">
@@ -47,7 +47,7 @@
           <p id="limit" class="limit" hidden>Menampilkan 50 tugas. Tugas yang menunggu tampil lebih dulu.</p>
         </div>
       </section>
-      <aside aria-labelledby="create-title">
+      <aside id="queue-actions" aria-labelledby="create-title" hidden>
         <h2 id="create-title">Buat tugas</h2>
         <form id="create">
           <label for="delay">Jeda sebelum tugas siap (detik)</label>

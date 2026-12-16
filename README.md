@@ -1,5 +1,28 @@
 # IAI Connect — PoC Hostinger
 
+## Panel admin
+
+Jalankan `sql/002-admin.sql` pada database pengembangan yang sudah memuat `sql/001-poc.sql`. Buat hash untuk akun pertama dari PowerShell. Prompt menyembunyikan karakter yang diketik.
+
+```powershell
+$inputPassword = Read-Host 'Kata sandi admin baru' -AsSecureString
+try {
+    [System.Net.NetworkCredential]::new('', $inputPassword).Password | node scripts/admin-password.cjs
+} finally {
+    $inputPassword.Dispose()
+    Remove-Variable inputPassword
+}
+```
+
+Salin hasil hash ke perintah berikut, lalu jalankan melalui klien database pengembangan.
+
+```sql
+INSERT INTO admin_users (username, password_hash, role)
+VALUES ('admin', 'SALIN_HASH_DI_SINI', 'admin');
+```
+
+Jalankan `npm run dev` dan buka `http://127.0.0.1:3101/admin`. Peran `admin` dapat membuat dan memproses tugas simulasi. Peran `viewer` dapat membaca antrean. Untuk menghentikan akses akun, ubah `enabled` menjadi `FALSE` dan hapus sesinya dari `admin_sessions`. Pada hosting, akses panel melalui HTTPS di `/admin`.
+
 PoC ini menguji startup Fastify, koneksi database, persistensi antrean simulasi, dan pemicu batch. Pemrosesan simulasi hanya menandai baris selesai. Uji ini belum mencakup Baileys, pairing, pengiriman WhatsApp, atau pemulihan setelah efek samping di provider.
 
 ## Persiapan
@@ -10,7 +33,7 @@ PoC ini menguji startup Fastify, koneksi database, persistensi antrean simulasi,
 
 ## Prototipe dashboard lokal
 
-Untuk membuka prototipe dashboard, nyalakan database PoC di Docker dan jalankan `npm run dev` dari folder proyek. Buka [dashboard IAI Connect](http://127.0.0.1:3101/). Gunakan **Tambah ke antrean** untuk membuat tugas simulasi dan **Proses antrean** untuk menjalankan tugas yang sudah siap. Fastify menyajikan HTML, CSS, dan JavaScript langsung melalui mode `--local-dashboard` di alamat loopback komputer. Mode startup standar untuk PoC Hostinger, `node dist/server.js`, tidak mendaftarkan halaman prototipe.
+Setelah masuk sebagai admin, gunakan **Tambah ke antrean** untuk membuat tugas simulasi dan **Proses antrean** untuk menjalankan tugas yang sudah siap.
 
 Menu **Perangkat** menyimulasikan status pairing Baileys di browser. Status kembali ke awal saat halaman dimuat ulang. Uji Baileys live mengikuti PoC 72 jam di Hostinger, konfirmasi dukungan koneksi dan siklus hidup proses dari Hostinger, serta penilaian ketentuan WhatsApp. [Roadmap PoC](https://app.notion.com/p/43721dc38ef78148b929f50349de63a1)
 

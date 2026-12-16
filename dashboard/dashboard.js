@@ -19,9 +19,10 @@ const timeFormat = new Intl.DateTimeFormat('id-ID', {
 let connected = false;
 
 async function request(path, method = 'GET', body) {
-  const headers = { 'X-IAI-Dashboard': 'local' };
+  const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const response = await fetch(path, { method, headers, body: JSON.stringify(body), cache: 'no-store' });
+  if (response.status === 401) location.assign('/admin/login');
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
 }
@@ -67,8 +68,8 @@ async function refresh() {
     limit.hidden = true;
     counts.textContent = 'Antrean tidak tersedia';
     queueState.textContent = online
-      ? 'Pastikan database Docker berjalan, lalu klik Muat ulang.'
-      : 'Nyalakan lagi server lokal, lalu klik Muat ulang.';
+      ? 'Koneksi database gagal. Coba muat ulang antrean.'
+      : 'Server tidak merespons. Coba lagi nanti.';
   }
 }
 
@@ -103,3 +104,6 @@ drainButton.addEventListener('click', () => {
   }, 'Memproses antrean…', 'Antrean gagal diproses. Coba lagi.');
 });
 refreshButton.click();
+void request('/admin/session').then(({ role }) => {
+  document.querySelector('#queue-actions').hidden = role !== 'admin';
+}).catch(() => {});
