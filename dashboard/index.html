@@ -41,11 +41,13 @@
         </div>
         <div id="queue-body">
           <p id="queue-state" role="status"></p>
-          <table id="jobs" hidden>
-            <thead><tr><th scope="col">ID tugas</th><th scope="col">Status</th><th scope="col">Siap diproses (WIB)</th></tr></thead>
-            <tbody></tbody>
-          </table>
-          <p id="limit" class="limit" hidden>Menampilkan 50 tugas. Tugas yang menunggu tampil lebih dulu.</p>
+          <div class="job-table">
+            <table id="jobs" hidden>
+              <thead><tr><th scope="col">Tugas dan aplikasi</th><th scope="col">Status</th><th scope="col">Waktu (WIB)</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <p id="limit" class="limit" hidden>Menampilkan 50 tugas. Tugas yang belum selesai tampil lebih dulu.</p>
         </div>
       </section>
       <aside id="queue-actions" aria-labelledby="create-title" hidden>
@@ -54,6 +56,7 @@
           <label for="delay">Jeda sebelum tugas siap (detik)</label>
           <input id="delay" name="delay" type="number" min="0" max="86400" step="1" value="0" required aria-describedby="delay-help">
           <p id="delay-help">Isi 0 agar tugas langsung siap diproses.</p>
+          <label class="simulation-option"><input id="fail-once" type="checkbox"> Simulasikan kegagalan pada percobaan pertama</label>
           <button id="create-button" type="submit" disabled>Tambah ke antrean</button>
         </form>
         <div class="processing">

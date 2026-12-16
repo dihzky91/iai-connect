@@ -10,6 +10,7 @@ const createButton = document.querySelector('#create-button');
 const drainButton = document.querySelector('#drain');
 const form = document.querySelector('#create');
 const delay = document.querySelector('#delay');
+const failOnce = document.querySelector('#fail-once');
 const feedback = document.querySelector('#feedback');
 const timeFormat = new Intl.DateTimeFormat('id-ID', {
   dateStyle: 'medium',
@@ -17,6 +18,7 @@ const timeFormat = new Intl.DateTimeFormat('id-ID', {
   timeZone: 'Asia/Jakarta',
 });
 let connected = false;
+const labels = { pending: 'Menunggu', processing: 'Diproses', completed: 'Selesai', failed: 'Gagal' };
 
 async function request(path, method = 'GET', body) {
   const headers = {};
@@ -39,30 +41,57 @@ function cell(text, className) {
   return element;
 }
 
-function renderQueue({ pending, completed, jobs }) {
-  counts.textContent = `${pending} menunggu · ${completed} selesai`;
-  queueState.textContent = jobs.length ? '' : 'Belum ada tugas. Tambahkan tugas untuk mencoba antrean.';
+function detail(element, text) {
+  const line = document.createElement('div');
+  line.className = 'job-detail';
+  line.textContent = text;
+  element.append(line);
+}
+
+function renderQueue({ pending, completed, failed, jobs }, role) {
+  counts.textContent = `${pending} aktif · ${completed} selesai · ${failed} gagal`;
+  queueState.textContent = jobs.length ? '' : 'Belum ada tugas dalam antrean.';
   table.hidden = jobs.length === 0;
-  limit.hidden = pending + completed <= jobs.length;
+  limit.hidden = pending + completed + failed <= jobs.length;
   rows.replaceChildren(...jobs.map(job => {
     const row = document.createElement('tr');
-    row.append(
-      cell(job.id),
-      cell(job.completedAt ? 'Selesai' : 'Menunggu', job.completedAt ? 'job-status done' : 'job-status'),
-      cell(timeFormat.format(new Date(job.availableAt))),
-    );
+    const identity = cell(job.id);
+    detail(identity, job.applicationName ?? 'Panel');
+    const status = cell(labels[job.status], job.status === 'completed' ? 'job-status done' : 'job-status');
+    detail(status, `${job.attempts} percobaan tercatat`);
+    if (job.lastFailure === 'simulated_failure') detail(status, 'Kegagalan terakhir: simulasi pengiriman.');
+    if (job.status === 'failed' && role === 'admin') {
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'secondary job-retry';
+      retry.textContent = 'Ulangi';
+      retry.setAttribute('aria-label', `Ulangi tugas ${job.id}`);
+      retry.addEventListener('click', () => void run(async () => {
+        await request(`/poc/jobs/${job.id}/retry`, 'POST', {});
+        return 'Tugas kembali ke antrean.';
+      }, 'Menjadwalkan ulang…', 'Gagal menjadwalkan ulang. Muat ulang untuk melihat status tugas.'));
+      status.append(retry);
+    }
+    const time = cell('');
+    detail(time, `Jadwal ${timeFormat.format(new Date(job.availableAt))}`);
+    if (job.completedAt) detail(time, `Selesai ${timeFormat.format(new Date(job.completedAt))}`);
+    row.append(identity, status, time);
     return row;
   }));
 }
 
 async function refresh() {
-  const [health, queue] = await Promise.allSettled([request('/health'), request('/poc/jobs')]);
+  const [health, queue, session] = await Promise.allSettled([
+    request('/health'), request('/poc/jobs'), request('/admin/session'),
+  ]);
+  const role = session.status === 'fulfilled' ? session.value.role : undefined;
+  document.querySelector('#queue-actions').hidden = role !== 'admin';
   const online = health.status === 'fulfilled' && health.value.ok;
   showStatus(serverStatus, online ? 'Aktif' : 'Putus', online ? 'good' : 'error');
   connected = queue.status === 'fulfilled';
   showStatus(databaseStatus, connected ? 'Terhubung' : 'Belum terhubung', connected ? 'good' : 'error');
   if (connected) {
-    renderQueue(queue.value);
+    renderQueue(queue.value, role);
   } else {
     table.hidden = true;
     limit.hidden = true;
@@ -93,17 +122,17 @@ refreshButton.addEventListener('click', () => void run(async () => '', 'Memuat a
 form.addEventListener('submit', event => {
   event.preventDefault();
   void run(async () => {
-    await request(`/poc/jobs/${crypto.randomUUID()}`, 'PUT', { delaySeconds: delay.valueAsNumber });
+    await request(`/poc/jobs/${crypto.randomUUID()}`, 'PUT', {
+      delaySeconds: delay.valueAsNumber, failOnce: failOnce.checked,
+    });
     return 'Tugas sudah masuk antrean.';
   }, 'Menambahkan tugas…', 'Tugas gagal ditambahkan. Muat ulang antrean sebelum mencoba lagi.');
 });
 drainButton.addEventListener('click', () => {
   void run(async () => {
-    const { completed } = await request('/poc/drain', 'POST', {});
+    const { completed, failed } = await request('/poc/drain', 'POST', {});
+    if (failed) return `${completed} tugas selesai, ${failed} gagal.`;
     return completed ? `${completed} tugas selesai diproses.` : 'Belum ada tugas yang siap diproses.';
   }, 'Memproses antrean…', 'Antrean gagal diproses. Coba lagi.');
 });
 refreshButton.click();
-void request('/admin/session').then(({ role }) => {
-  document.querySelector('#queue-actions').hidden = role !== 'admin';
-}).catch(() => {});

@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { adminAuth } from './admin-auth.js';
-import { enqueueJob, jobBody, uuid } from './queue.js';
+import { enqueueJob, jobBody, jobStatus, uuid } from './queue.js';
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const idParams = {
@@ -103,7 +103,7 @@ export function registerApplicationApi(app: FastifyInstance, db: Pool) {
   );
   app.get<{ Params: { id: string } }>('/jobs/:id', { schema: { params: idParams } }, async (request, reply) => {
     const [[job]] = await db.execute<RowDataPacket[]>(
-      `SELECT links.request_id AS id, IF(jobs.completed_at IS NULL, 'pending', 'completed') AS status
+      `SELECT links.request_id AS id, ${jobStatus} AS status
        FROM gateway_application_jobs links JOIN poc_jobs jobs ON jobs.id = links.job_id
        WHERE links.application_id = ? AND links.request_id = ?`,
       [request.getDecorator<string>('applicationId'), request.params.id.toLowerCase()],

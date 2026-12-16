@@ -30,6 +30,11 @@ h1, h2, p, dl, dd { margin: 0; }
 #application { width: 100%; min-height: 44px; margin-block: .35rem .75rem; font: inherit; }
 #keys td:first-child { font-family: inherit; }
 #new-key button { margin-top: .65rem; }
+.job-table { overflow-x: auto; }
+.job-detail { margin-top: .3rem; color: var(--muted); font: .85rem/1.45 "Segoe UI", system-ui, sans-serif; }
+.job-retry { display: block; margin-top: .4rem; }
+.simulation-option { display: flex; align-items: center; gap: .5rem; margin-block: .4rem; min-height: 44px; cursor: pointer; }
+.simulation-option input { width: 1rem; min-height: auto; margin: 0; cursor: pointer; }
 .dashboard-nav { display: flex; flex-wrap: wrap; gap: .5rem 1rem; border-bottom: 1px solid var(--line); }
 .dashboard-nav a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: .45rem; color: var(--green); }
 .dashboard-nav a[aria-current="page"] { border-bottom: 2px solid var(--green); font-weight: 650; text-decoration: none; }

@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs';
 import Fastify from 'fastify';
 import type { FastifyReply } from 'fastify';
 import { createPool } from 'mysql2/promise';
-import type { ResultSetHeader, RowDataPacket } from 'mysql2';
+import type { RowDataPacket } from 'mysql2';
 import { adminAuth } from './admin-auth.js';
 import { registerApplicationAdmin, registerApplicationApi } from './applications.js';
-import { enqueueJob, jobBody, uuid } from './queue.js';
+import { drainQueue, enqueueJob, jobBody, jobStatus, retryJob, uuid } from './queue.js';
 
 const { POC_TOKEN, DB_HOST, DB_PORT, DB_TLS, DB_USER, DB_PASSWORD, DB_NAME, PORT } = process.env;
 if (!POC_TOKEN || POC_TOKEN.length < 32 || !DB_USER || !DB_PASSWORD || !DB_NAME) {
@@ -97,25 +97,34 @@ app.register(async (diagnostics) => {
 
   diagnostics.get('/jobs', async (_request, reply) => {
     const [jobs] = await db.query<RowDataPacket[]>(`
-        SELECT id,
-          DATE_FORMAT(available_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS availableAt,
-          DATE_FORMAT(completed_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS completedAt,
-          SUM(completed_at IS NULL) OVER () AS pendingCount,
-          COUNT(completed_at) OVER () AS completedCount
-        FROM poc_jobs
-        ORDER BY completed_at IS NOT NULL,
-          CASE WHEN completed_at IS NULL THEN available_at END ASC,
-          completed_at DESC, id
+        SELECT jobs.id, applications.name AS applicationName, ${jobStatus} AS status,
+          DATE_FORMAT(jobs.available_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS availableAt,
+          DATE_FORMAT(jobs.completed_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS completedAt,
+          jobs.attempt_count AS attempts,
+          (SELECT failure_reason FROM poc_job_attempts
+           WHERE job_id = jobs.id AND failure_reason IS NOT NULL
+           ORDER BY attempt_no DESC LIMIT 1) AS lastFailure,
+          SUM(jobs.completed_at IS NULL AND jobs.failed_at IS NULL) OVER () AS pendingCount,
+          COUNT(jobs.completed_at) OVER () AS completedCount,
+          COUNT(jobs.failed_at) OVER () AS failedCount
+        FROM poc_jobs jobs
+        LEFT JOIN gateway_application_jobs links ON links.job_id = jobs.id
+        LEFT JOIN gateway_applications applications ON applications.id = links.application_id
+        ORDER BY jobs.completed_at IS NOT NULL,
+          CASE WHEN jobs.completed_at IS NULL THEN jobs.available_at END ASC,
+          jobs.completed_at DESC, jobs.id
         LIMIT 50
     `);
     return reply.header('Cache-Control', 'no-store').send({
       pending: Number(jobs[0]?.pendingCount ?? 0),
       completed: Number(jobs[0]?.completedCount ?? 0),
-      jobs: jobs.map(({ id, availableAt, completedAt }) => ({ id, availableAt, completedAt })),
+      failed: Number(jobs[0]?.failedCount ?? 0),
+      jobs: jobs.map(({ id, applicationName, status, availableAt, completedAt, attempts, lastFailure }) =>
+        ({ id, applicationName, status, availableAt, completedAt, attempts, lastFailure })),
     });
   });
 
-  diagnostics.put<{ Params: { id: string }; Body: { delaySeconds: number } }>(
+  diagnostics.put<{ Params: { id: string }; Body: { delaySeconds: number; failOnce?: boolean } }>(
     '/jobs/:id',
     {
       schema: {
@@ -124,24 +133,28 @@ app.register(async (diagnostics) => {
           required: ['id'],
           properties: { id: uuid },
         },
-        body: jobBody,
+        body: { ...jobBody, properties: { ...jobBody.properties, failOnce: { type: 'boolean' } } },
       },
     },
     async (request, reply) => {
       const id = request.params.id.toLowerCase();
-      await enqueueJob(db, id, request.body.delaySeconds);
+      await enqueueJob(db, id, request.body.delaySeconds, request.body.failOnce);
       return reply.code(202).send({ id });
     },
   );
 
-  diagnostics.post('/drain', async () => {
-    // The simulated delivery has no external side effect.
-    const [result] = await db.execute<ResultSetHeader>(
-      `UPDATE poc_jobs SET completed_at = UTC_TIMESTAMP(3)
-       WHERE completed_at IS NULL AND available_at <= UTC_TIMESTAMP(3)
-       ORDER BY available_at, id LIMIT 10`,
-    );
-    return { completed: result.affectedRows };
+  diagnostics.post('/drain', async () => drainQueue(db));
+
+  diagnostics.post<{ Params: { id: string } }>('/jobs/:id/retry', {
+    schema: { params: { type: 'object', required: ['id'], properties: { id: uuid } } },
+  }, async (request, reply) => {
+    const role = await auth.role(request);
+    if (!role) return reply.code(401).send({ error: 'Unauthorized' });
+    if (role !== 'admin' || !auth.sameOrigin(request)) return reply.code(403).send({ error: 'Forbidden' });
+    if (!await retryJob(db, request.params.id.toLowerCase())) {
+      return reply.code(409).send({ error: 'Only failed jobs can be retried' });
+    }
+    return reply.code(202).send({ status: 'pending' });
   });
 }, { prefix: '/poc' });
 
