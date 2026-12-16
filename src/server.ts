@@ -22,7 +22,7 @@ const digest = (value: string) => createHash('sha256').update(value).digest();
 const expectedToken = digest(`Bearer ${POC_TOKEN}`);
 
 app.get('/health', async () => ({ ok: true }));
-await app.register(async (diagnostics) => {
+app.register(async (diagnostics) => {
   diagnostics.addHook('onRequest', async (request, reply) => {
     if (!timingSafeEqual(digest(request.headers.authorization ?? ''), expectedToken)) {
       return reply.code(401).send({ error: 'Unauthorized' });
@@ -90,5 +90,12 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     });
   });
 }
-await app.listen({ host: '0.0.0.0', port: Number(PORT ?? 3000) });
-app.log.info({ bootId, nodeVersion: process.version }, 'PoC boot');
+// Hostinger loads this entry point with require(), which disallows top-level await.
+app.listen({ host: '0.0.0.0', port: Number(PORT ?? 3000) }, (error) => {
+  if (error) {
+    app.log.error(error, 'PoC startup failed');
+    process.exitCode = 1;
+    return;
+  }
+  app.log.info({ bootId, nodeVersion: process.version }, 'PoC boot');
+});
