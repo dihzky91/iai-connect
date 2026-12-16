@@ -57,6 +57,7 @@ function renderQueue({ pending, completed, failed, jobs }, role) {
     const row = document.createElement('tr');
     const identity = cell(job.id);
     detail(identity, job.applicationName ?? 'Panel');
+    if (job.templateName) detail(identity, job.templateName);
     const status = cell(labels[job.status], job.status === 'completed' ? 'job-status done' : 'job-status');
     detail(status, `${job.attempts} percobaan tercatat`);
     if (job.lastFailure === 'simulated_failure') detail(status, 'Kegagalan terakhir: simulasi pengiriman.');

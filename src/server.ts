@@ -7,6 +7,7 @@ import type { RowDataPacket } from 'mysql2';
 import { adminAuth } from './admin-auth.js';
 import { registerApplicationAdmin, registerApplicationApi } from './applications.js';
 import { drainQueue, enqueueJob, jobBody, jobStatus, retryJob, uuid } from './queue.js';
+import { registerTemplates } from './templates.js';
 
 const { POC_TOKEN, DB_HOST, DB_PORT, DB_TLS, DB_USER, DB_PASSWORD, DB_NAME, PORT } = process.env;
 if (!POC_TOKEN || POC_TOKEN.length < 32 || !DB_USER || !DB_PASSWORD || !DB_NAME) {
@@ -53,6 +54,7 @@ app.register(async (admin) => {
   );
   auth.register(admin, renderLogin);
   admin.register(async (applications) => registerApplicationAdmin(applications, db, auth), { prefix: '/api/applications' });
+  admin.register(async (templates) => registerTemplates(templates, db, auth), { prefix: '/api/templates' });
   const assets = [
     ['', 'index.html', 'text/html; charset=utf-8'],
     ['/perangkat', 'perangkat.html', 'text/html; charset=utf-8'],
@@ -61,6 +63,8 @@ app.register(async (admin) => {
     ['/dashboard.js', 'dashboard.js', 'text/javascript; charset=utf-8'],
     ['/aplikasi', 'aplikasi.html', 'text/html; charset=utf-8'],
     ['/aplikasi.js', 'aplikasi.js', 'text/javascript; charset=utf-8'],
+    ['/template', 'template.html', 'text/html; charset=utf-8'],
+    ['/template.js', 'template.js', 'text/javascript; charset=utf-8'],
   ];
   for (const [path, file, contentType] of assets) {
     const content = readFileSync(new URL(`../dashboard/${file}`, import.meta.url));
@@ -68,8 +72,8 @@ app.register(async (admin) => {
       if (contentType.startsWith('text/html')) {
         const role = await auth.role(request);
         if (!role) return reply.redirect('/admin/login');
-        if (path === '/aplikasi' && role !== 'admin') return reply.redirect('/admin');
-        const link = role === 'admin' ? '<a href="/admin/aplikasi">Aplikasi</a>' : '';
+        if ((path === '/aplikasi' || path === '/template') && role !== 'admin') return reply.redirect('/admin');
+        const link = role === 'admin' ? '<a href="/admin/aplikasi">Aplikasi</a><a href="/admin/template">Template</a>' : '';
         return reply.type(contentType).send(content.toString('utf8').replace('<!-- applications-nav -->', link));
       }
       return reply.type(contentType).send(content);
@@ -97,7 +101,7 @@ app.register(async (diagnostics) => {
 
   diagnostics.get('/jobs', async (_request, reply) => {
     const [jobs] = await db.query<RowDataPacket[]>(`
-        SELECT jobs.id, applications.name AS applicationName, ${jobStatus} AS status,
+        SELECT jobs.id, applications.name AS applicationName, messages.template_name AS templateName, ${jobStatus} AS status,
           DATE_FORMAT(jobs.available_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS availableAt,
           DATE_FORMAT(jobs.completed_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS completedAt,
           jobs.attempt_count AS attempts,
@@ -110,6 +114,7 @@ app.register(async (diagnostics) => {
         FROM poc_jobs jobs
         LEFT JOIN gateway_application_jobs links ON links.job_id = jobs.id
         LEFT JOIN gateway_applications applications ON applications.id = links.application_id
+        LEFT JOIN scheduled_messages messages ON messages.job_id = jobs.id
         ORDER BY jobs.completed_at IS NOT NULL,
           CASE WHEN jobs.completed_at IS NULL THEN jobs.available_at END ASC,
           jobs.completed_at DESC, jobs.id
@@ -119,8 +124,8 @@ app.register(async (diagnostics) => {
       pending: Number(jobs[0]?.pendingCount ?? 0),
       completed: Number(jobs[0]?.completedCount ?? 0),
       failed: Number(jobs[0]?.failedCount ?? 0),
-      jobs: jobs.map(({ id, applicationName, status, availableAt, completedAt, attempts, lastFailure }) =>
-        ({ id, applicationName, status, availableAt, completedAt, attempts, lastFailure })),
+      jobs: jobs.map(({ id, applicationName, templateName, status, availableAt, completedAt, attempts, lastFailure }) =>
+        ({ id, applicationName, templateName, status, availableAt, completedAt, attempts, lastFailure })),
     });
   });
 

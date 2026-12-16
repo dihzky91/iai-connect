@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Template pesan | IAI Connect</title>
+  <link rel="stylesheet" href="/admin/dashboard.css">
+  <script src="/admin/template.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="frame masthead-inner">
+      <span class="wordmark">IAI <strong>Connect</strong></span>
+      <form action="/admin/logout" method="post"><button class="secondary" type="submit">Keluar</button></form>
+    </div>
+  </header>
+  <nav class="frame dashboard-nav" aria-label="Menu dashboard">
+    <a href="/admin">Antrean</a>
+    <a href="/admin/perangkat">Perangkat</a>
+    <a href="/admin/aplikasi">Aplikasi</a>
+    <a href="/admin/template" aria-current="page">Template</a>
+  </nav>
+  <main class="frame">
+    <div class="intro"><h1>Template pesan</h1></div>
+    <div class="workspace">
+      <section class="queue device-panel" aria-labelledby="schedule-title">
+        <h2 id="schedule-title">Jadwalkan simulasi</h2>
+        <label for="template-select">Template</label>
+        <select id="template-select" disabled></select>
+        <p id="template-state" role="status">Memuat template…</p>
+        <form id="schedule-form" hidden>
+          <div id="template-variables"></div>
+          <button id="preview-button" class="secondary" type="button">Pratinjau pesan</button>
+          <output id="message-preview" aria-live="polite" hidden></output>
+          <label for="scheduled-at">Tanggal dan jam (WIB)</label>
+          <input type="datetime-local" id="scheduled-at" aria-describedby="schedule-help">
+          <p id="schedule-help">Kosongkan untuk memasukkan pesan ke antrean sekarang. Pesan diproses dalam simulasi.</p>
+          <button type="submit">Masukkan ke antrean</button>
+        </form>
+        <p id="schedule-feedback" role="status"></p>
+        <a href="/admin">Lihat antrean</a>
+      </section>
+      <aside aria-labelledby="edit-title">
+        <h2 id="edit-title">Simpan template</h2>
+        <form id="template-form">
+          <label for="template-edit">Template yang akan diedit</label>
+          <select id="template-edit"><option value="">Template baru</option></select>
+          <label for="template-name">Nama template</label>
+          <input id="template-name" required maxlength="100">
+          <label for="template-body">Isi pesan</label>
+          <textarea id="template-body" required maxlength="1500" rows="5" aria-describedby="template-help"></textarea>
+          <p id="template-help">Gunakan {{nama}} untuk teks yang akan diisi saat membuat jadwal.</p>
+          <button type="submit">Simpan template</button>
+        </form>
+        <p id="template-feedback" role="status"></p>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>
