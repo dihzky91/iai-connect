@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aplikasi | IAI Connect</title>
+  <link rel="stylesheet" href="/admin/dashboard.css">
+  <script src="/admin/aplikasi.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="frame masthead-inner">
+      <span class="wordmark">IAI <strong>Connect</strong></span>
+      <form action="/admin/logout" method="post"><button class="secondary" type="submit">Keluar</button></form>
+    </div>
+  </header>
+  <nav class="frame dashboard-nav" aria-label="Menu dashboard">
+    <a href="/admin">Antrean</a>
+    <a href="/admin/perangkat">Perangkat</a>
+    <a href="/admin/aplikasi" aria-current="page">Aplikasi</a>
+  </nav>
+  <main class="frame">
+    <div class="intro"><h1>Aplikasi</h1></div>
+    <div class="workspace">
+      <section class="queue device-panel" aria-labelledby="keys-title">
+        <h2 id="keys-title">API key</h2>
+        <label for="application">Aplikasi</label>
+        <select id="application" disabled></select>
+        <p id="keys-state" role="status">Memuat aplikasi…</p>
+        <table id="keys" hidden>
+          <thead><tr><th scope="col">Label</th><th scope="col">Status</th><th scope="col">Tindakan</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <form id="new-key" hidden>
+          <label for="label">Label API key</label>
+          <input id="label" maxlength="100" required>
+          <button type="submit">Buat API key</button>
+        </form>
+        <div id="issued-key" class="device-state" hidden>
+          <label for="secret">API key baru</label>
+          <input id="secret" readonly aria-describedby="key-help">
+          <p id="key-help">Salin sekarang. Nilai ini hanya ditampilkan saat pembuatan.</p>
+        </div>
+      </section>
+      <aside aria-labelledby="application-title">
+        <h2 id="application-title">Daftarkan aplikasi</h2>
+        <form id="new-app">
+          <label for="app-name">Nama aplikasi</label>
+          <input id="app-name" maxlength="100" required>
+          <button type="submit">Tambahkan aplikasi</button>
+        </form>
+      </aside>
+    </div>
+    <p id="feedback" role="status"></p>
+  </main>
+</body>
+</html>

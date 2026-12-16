@@ -27,6 +27,9 @@ h1, h2, p, dl, dd { margin: 0; }
 .login input + label { margin-top: 1rem; }
 .login [role="alert"]:not(:empty) { margin-top: .75rem; color: var(--error); }
 .login button { width: 100%; margin-top: 1rem; }
+#application { width: 100%; min-height: 44px; margin-block: .35rem .75rem; font: inherit; }
+#keys td:first-child { font-family: inherit; }
+#new-key button { margin-top: .65rem; }
 .dashboard-nav { display: flex; flex-wrap: wrap; gap: .5rem 1rem; border-bottom: 1px solid var(--line); }
 .dashboard-nav a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: .45rem; color: var(--green); }
 .dashboard-nav a[aria-current="page"] { border-bottom: 2px solid var(--green); font-weight: 650; text-decoration: none; }

@@ -5,6 +5,8 @@ import type { FastifyReply } from 'fastify';
 import { createPool } from 'mysql2/promise';
 import type { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { adminAuth } from './admin-auth.js';
+import { registerApplicationAdmin, registerApplicationApi } from './applications.js';
+import { enqueueJob, jobBody, uuid } from './queue.js';
 
 const { POC_TOKEN, DB_HOST, DB_PORT, DB_TLS, DB_USER, DB_PASSWORD, DB_NAME, PORT } = process.env;
 if (!POC_TOKEN || POC_TOKEN.length < 32 || !DB_USER || !DB_PASSWORD || !DB_NAME) {
@@ -50,23 +52,32 @@ app.register(async (admin) => {
     readFileSync(new URL('../dashboard/login.html', import.meta.url), 'utf8').replace('<!-- login-error -->', message),
   );
   auth.register(admin, renderLogin);
+  admin.register(async (applications) => registerApplicationAdmin(applications, db, auth), { prefix: '/api/applications' });
   const assets = [
     ['', 'index.html', 'text/html; charset=utf-8'],
     ['/perangkat', 'perangkat.html', 'text/html; charset=utf-8'],
     ['/perangkat.js', 'perangkat.js', 'text/javascript; charset=utf-8'],
     ['/dashboard.css', 'dashboard.css', 'text/css; charset=utf-8'],
     ['/dashboard.js', 'dashboard.js', 'text/javascript; charset=utf-8'],
+    ['/aplikasi', 'aplikasi.html', 'text/html; charset=utf-8'],
+    ['/aplikasi.js', 'aplikasi.js', 'text/javascript; charset=utf-8'],
   ];
   for (const [path, file, contentType] of assets) {
     const content = readFileSync(new URL(`../dashboard/${file}`, import.meta.url));
     admin.get(path, async (request, reply) => {
-      if (contentType.startsWith('text/html') && !await auth.role(request)) {
-        return reply.redirect('/admin/login');
+      if (contentType.startsWith('text/html')) {
+        const role = await auth.role(request);
+        if (!role) return reply.redirect('/admin/login');
+        if (path === '/aplikasi' && role !== 'admin') return reply.redirect('/admin');
+        const link = role === 'admin' ? '<a href="/admin/aplikasi">Aplikasi</a>' : '';
+        return reply.type(contentType).send(content.toString('utf8').replace('<!-- applications-nav -->', link));
       }
       return reply.type(contentType).send(content);
     });
   }
 }, { prefix: '/admin' });
+
+app.register(async (api) => registerApplicationApi(api, db), { prefix: '/api/v1' });
 
 app.get('/health', async () => ({ ok: true }));
 if (localDashboard) app.get('/', async (_request, reply) => reply.redirect('/admin'));
@@ -111,23 +122,14 @@ app.register(async (diagnostics) => {
         params: {
           type: 'object',
           required: ['id'],
-          properties: { id: { type: 'string', pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' } },
+          properties: { id: uuid },
         },
-        body: {
-          type: 'object',
-          required: ['delaySeconds'],
-          properties: { delaySeconds: { type: 'integer', minimum: 0, maximum: 86400 } },
-        },
+        body: jobBody,
       },
     },
     async (request, reply) => {
       const id = request.params.id.toLowerCase();
-      await db.execute(
-        `INSERT INTO poc_jobs (id, available_at)
-         VALUES (?, DATE_ADD(UTC_TIMESTAMP(3), INTERVAL CAST(? AS SIGNED) SECOND))
-         ON DUPLICATE KEY UPDATE id = id`,
-        [id, request.body.delaySeconds],
-      );
+      await enqueueJob(db, id, request.body.delaySeconds);
       return reply.code(202).send({ id });
     },
   );

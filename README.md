@@ -51,6 +51,19 @@ PoC ini menguji startup Fastify, koneksi database, persistensi antrean simulasi,
 
 Setelah masuk sebagai admin, gunakan **Tambah ke antrean** untuk membuat tugas simulasi dan **Proses antrean** untuk menjalankan tugas yang sudah siap.
 
+### Aplikasi dan API key
+
+Setelah migrasi admin, jalankan `sql/003-applications.sql` di schema pengembangan yang sama. Buka **Aplikasi** sebagai admin, daftarkan aplikasi, lalu buat API key. Salin key saat diterbitkan. Gunakan **Cabut** untuk menghentikan akses key tersebut.
+
+Gunakan header `Authorization: Bearer <API_KEY>` pada kedua endpoint. Untuk request PUT, tambahkan `Content-Type: application/json`.
+
+| Request | Hasil |
+| --- | --- |
+| `PUT /api/v1/jobs/<uuid>` dengan body `{"delaySeconds":0}` | HTTP 202 dengan `id` dari klien dan `jobId` yang tampil di dashboard Antrean. Mengirim UUID yang sama untuk aplikasi yang sama mengembalikan job yang sama. |
+| `GET /api/v1/jobs/<uuid>` | Status `pending` atau `completed`. Pakai UUID yang dikirim saat PUT. |
+
+Untuk uji lokal gunakan origin `http://127.0.0.1:3101`. Setelah job masuk, proses lewat dashboard untuk menguji status `completed`.
+
 Menu **Perangkat** menyimulasikan status pairing Baileys di browser. Status kembali ke awal saat halaman dimuat ulang. Uji Baileys live mengikuti PoC 72 jam di Hostinger, konfirmasi dukungan koneksi dan siklus hidup proses dari Hostinger, serta penilaian ketentuan WhatsApp. [Roadmap PoC](https://app.notion.com/p/43721dc38ef78148b929f50349de63a1)
 
 ## Rencana admin panel produk
