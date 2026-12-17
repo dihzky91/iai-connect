@@ -41,8 +41,34 @@ const bootId = randomUUID();
 const digest = (value: string) => createHash('sha256').update(value).digest();
 const expectedToken = digest(`Bearer ${POC_TOKEN}`);
 const localDashboard = process.argv.includes('--local-dashboard');
+const autoDrain = localDashboard && process.argv.includes('--auto-drain');
+const autoDrainInterval = 5000;
 const dashboardPort = 3101;
 const auth = adminAuth(db, localDashboard);
+let activeDrain: Promise<Awaited<ReturnType<typeof drainQueue>>> | undefined;
+let autoDrainTimer: NodeJS.Timeout | undefined;
+let stopping = false;
+
+async function processQueue() {
+  const result = await drainQueue(db, localDashboard);
+  if (localDashboard) await drainWebhooks(db);
+  return result;
+}
+
+function drainOnce() {
+  activeDrain ??= processQueue().finally(() => { activeDrain = undefined; });
+  return activeDrain;
+}
+
+function scheduleDrain() {
+  if (stopping) return;
+  autoDrainTimer = setTimeout(() => {
+    void drainOnce()
+      .catch(error => app.log.error({ err: error }, 'Automatic queue processing failed'))
+      .finally(scheduleDrain);
+  }, autoDrainInterval);
+  autoDrainTimer.unref();
+}
 
 app.register(async (admin) => {
   admin.addHook('onRequest', async (_request, reply) => {
@@ -76,7 +102,8 @@ app.register(async (admin) => {
         if ((path === '/aplikasi' || path === '/template') && role !== 'admin') return reply.redirect('/admin');
         const link = role === 'admin' ? '<a href="/admin/aplikasi">Aplikasi</a><a href="/admin/template">Template</a>' : '';
         return reply.type(contentType).send(content.toString('utf8').replace('<!-- applications-nav -->', link)
-          .replace('data-webhooks="local"', localDashboard ? 'data-webhooks="enabled"' : ''));
+          .replace('data-webhooks="local"', localDashboard ? 'data-webhooks="enabled"' : '')
+          .replace('data-auto-drain="local"', autoDrain ? 'data-auto-drain="enabled"' : ''));
       }
       return reply.type(contentType).send(content);
     });
@@ -171,11 +198,7 @@ app.register(async (diagnostics) => {
     },
   );
 
-  diagnostics.post('/drain', async () => {
-    const result = await drainQueue(db, localDashboard);
-    if (localDashboard) await drainWebhooks(db);
-    return result;
-  });
+  diagnostics.post('/drain', async () => localDashboard ? drainOnce() : processQueue());
 
   diagnostics.post<{ Params: { id: string } }>('/jobs/:id/retry', {
     schema: { params: { type: 'object', required: ['id'], properties: { id: uuid } } },
@@ -195,8 +218,13 @@ const sample = setInterval(() => {
 }, 60_000);
 sample.unref();
 
+app.addHook('preClose', async () => {
+  stopping = true;
+  clearTimeout(autoDrainTimer);
+});
 app.addHook('onClose', async () => {
   clearInterval(sample);
+  await activeDrain?.catch(() => undefined);
   await db.end();
 });
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
@@ -217,5 +245,6 @@ app.listen({
     process.exitCode = 1;
     return;
   }
+  if (autoDrain) scheduleDrain();
   app.log.info({ bootId, nodeVersion: process.version }, 'PoC boot');
 });

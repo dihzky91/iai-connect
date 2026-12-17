@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/admin/dashboard.css">
   <script src="/admin/dashboard.js" defer></script>
 </head>
-<body data-webhooks="local">
+<body data-webhooks="local" data-auto-drain="local">
   <header class="masthead">
     <div class="frame masthead-inner">
       <span class="wordmark">IAI <strong>Connect</strong></span>
@@ -36,6 +36,7 @@
           <div>
             <h2 id="queue-title">Daftar tugas</h2>
             <p id="counts">Memuat antrean…</p>
+            <p id="auto-drain-status" hidden>Pemrosesan otomatis aktif.</p>
           </div>
           <div class="queue-controls">
             <a id="compose" href="/admin/template#simulation" hidden>Kirim simulasi</a>

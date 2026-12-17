@@ -68,7 +68,7 @@ dd { font-weight: 650; }
 .job-webhooks .job-detail { font-weight: normal; }
 .selected-job { background: #edf1e8; }
 h2 { font-size: 1.2rem; letter-spacing: -.02em; }
-#counts, .limit, #delay-help, .processing p { color: var(--muted); font-size: .9rem; }
+#counts, #auto-drain-status, .limit, #delay-help, .processing p { color: var(--muted); font-size: .9rem; }
 #queue-state:not(:empty), .limit { padding: .8rem 1.25rem; border-top: 1px solid var(--line); }
 table { width: 100%; border-collapse: collapse; text-align: left; }
 th, td { padding: .65rem .75rem; border-top: 1px solid var(--line); overflow-wrap: anywhere; }

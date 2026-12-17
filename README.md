@@ -84,7 +84,9 @@ Histori mempertahankan tugas dari migrasi lama. Jumlah percobaan hanya mencakup 
 
 Jalankan `sql/005-message-templates.sql` setelah migrasi histori. Sebagai admin, buka **Template**, simpan teks dengan variabel seperti `{{nama}}`, lalu isi variabel dan gunakan **Pratinjau pesan**. Kosongkan tanggal untuk memasukkan job langsung, atau isi jadwal dalam WIB. Antrean menyimpan salinan hasil render sehingga pengeditan template berikutnya berlaku untuk job baru.
 
-Gunakan **Proses antrean** setelah jadwal tiba. Pada pengembangan lokal, penyimpanan jadwal saja tidak memicu drain. Untuk menguji jadwal, proses sekali sebelum waktu tiba dan sekali setelahnya, lalu bandingkan status job di panel **Antrean**.
+Dengan `npm run dev`, gunakan **Proses antrean** setelah jadwal tiba. Untuk uji otomatis, jalankan `npm run dev:auto`. Server lokal memeriksa antrean dan retry webhook setiap lima detik setelah siklus sebelumnya selesai. Panel **Antrean** ikut memperbarui status saat tab terlihat, dan tombol **Proses antrean** tetap bisa digunakan.
+
+Saat memakai database pengembangan bersama, jalankan mode otomatis pada satu perangkat agar webhook simulasi diproses oleh penerima lokal perangkat tersebut. Jalankan penerima webhook sebelum memulai uji pengiriman otomatis.
 
 Menu **Perangkat** menyimulasikan status pairing Baileys di browser. Status kembali ke awal saat halaman dimuat ulang. Uji Baileys live mengikuti PoC 72 jam di Hostinger, konfirmasi dukungan koneksi dan siklus hidup proses dari Hostinger, serta penilaian ketentuan WhatsApp. [Roadmap PoC](https://app.notion.com/p/43721dc38ef78148b929f50349de63a1)
 

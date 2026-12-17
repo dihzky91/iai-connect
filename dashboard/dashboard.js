@@ -14,6 +14,7 @@ const failOnce = document.querySelector('#fail-once');
 const feedback = document.querySelector('#feedback');
 const compose = document.querySelector('#compose');
 const webhooksEnabled = document.body.dataset.webhooks === 'enabled';
+const autoDrainEnabled = document.body.dataset.autoDrain === 'enabled';
 const timeFormat = new Intl.DateTimeFormat('id-ID', {
   dateStyle: 'medium',
   timeStyle: 'medium',
@@ -59,11 +60,15 @@ function webhookDetails(job, open) {
   const content = document.createElement('div');
   content.setAttribute('role', 'status');
   panel.append(summary, content);
+  let lastHistory;
   panel.addEventListener('toggle', async () => {
     if (!panel.open) return;
-    content.textContent = 'Memuat pengiriman…';
+    if (lastHistory === undefined) content.textContent = 'Memuat pengiriman…';
     try {
       const history = await request(`/poc/jobs/${job.id}/webhooks`);
+      const snapshot = JSON.stringify(history);
+      if (snapshot === lastHistory) return;
+      lastHistory = snapshot;
       content.textContent = history.length ? '' : 'Belum ada event webhook untuk tugas ini.';
       let eventId;
       for (const entry of history) {
@@ -78,6 +83,7 @@ function webhookDetails(job, open) {
         }
       }
     } catch {
+      lastHistory = undefined;
       content.textContent = 'Riwayat gagal dimuat. Tutup lalu buka kembali untuk mencoba lagi.';
     }
   });
@@ -90,7 +96,7 @@ function renderQueue({ pending, completed, failed, jobs }, role) {
   queueState.textContent = jobs.length ? '' : 'Belum ada tugas dalam antrean.';
   table.hidden = jobs.length === 0;
   limit.hidden = pending + completed + failed <= jobs.length;
-  const expanded = new Set([...rows.querySelectorAll('details[open]')].map(panel => panel.closest('tr').id));
+  const panels = new Map([...rows.querySelectorAll('.job-webhooks')].map(panel => [panel.closest('tr').id, panel]));
   rows.replaceChildren(...jobs.map(job => {
     const row = document.createElement('tr');
     row.id = `job-${job.id}`;
@@ -115,7 +121,9 @@ function renderQueue({ pending, completed, failed, jobs }, role) {
       status.append(retry);
     }
     if (webhooksEnabled && job.applicationName) {
-      status.append(webhookDetails(job, expanded.has(row.id) || selected));
+      const panel = panels.get(row.id) ?? webhookDetails(job, selected);
+      status.append(panel);
+      if (panels.has(row.id) && panel.open) panel.dispatchEvent(new Event('toggle'));
     }
     const time = cell('');
     detail(time, `Jadwal ${timeFormat.format(new Date(job.availableAt))}`);
@@ -125,18 +133,20 @@ function renderQueue({ pending, completed, failed, jobs }, role) {
   }));
 }
 
-async function refresh() {
+async function refresh(automatic = false) {
   const selectedJob = /^#job-([0-9a-f-]{36})$/.exec(location.hash)?.[1];
   const queuePath = selectedJob ? `/poc/jobs?job=${selectedJob}` : '/poc/jobs';
   const [health, queue, session] = await Promise.allSettled([
     request('/health'), request(queuePath), request('/admin/session'),
   ]);
+  if (automatic && (refreshButton.disabled || rows.contains(document.activeElement))) return;
   const role = session.status === 'fulfilled' ? session.value.role : undefined;
   document.querySelector('#queue-actions').hidden = role !== 'admin';
   compose.hidden = role !== 'admin';
   const online = health.status === 'fulfilled' && health.value.ok;
   showStatus(serverStatus, online ? 'Aktif' : 'Putus', online ? 'good' : 'error');
   connected = queue.status === 'fulfilled';
+  if (automatic) createButton.disabled = drainButton.disabled = !connected;
   showStatus(databaseStatus, connected ? 'Terhubung' : 'Belum terhubung', connected ? 'good' : 'error');
   if (connected) {
     renderQueue(queue.value, role);
@@ -188,3 +198,14 @@ void run(async () => '', 'Memuat antrean…', 'Gagal memuat antrean.').then(() =
     document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'nearest' });
   }
 });
+
+if (autoDrainEnabled) {
+  document.querySelector('#auto-drain-status').hidden = false;
+  const refreshAutomatically = async () => {
+    if (!document.hidden && !refreshButton.disabled && !rows.contains(document.activeElement)) {
+      await refresh(true);
+    }
+    setTimeout(refreshAutomatically, 5000);
+  };
+  setTimeout(refreshAutomatically, 5000);
+}
