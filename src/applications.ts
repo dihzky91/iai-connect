@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { adminAuth } from './admin-auth.js';
 import { enqueueJob, jobBody, jobStatus, uuid } from './queue.js';
+import { validCallback } from './webhooks.js';
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const idParams = {
@@ -14,7 +15,7 @@ const textBody = (field: string) => ({
   properties: { [field]: { type: 'string', minLength: 1, maxLength: 100, pattern: '\\S' } },
 });
 
-export function registerApplicationAdmin(app: FastifyInstance, db: Pool, auth: ReturnType<typeof adminAuth>) {
+export function registerApplicationAdmin(app: FastifyInstance, db: Pool, auth: ReturnType<typeof adminAuth>, webhooksEnabled: boolean) {
   app.addHook('onRequest', async (request, reply) => {
     const role = await auth.role(request);
     if (!role) return reply.code(401).send({ error: 'Unauthorized' });
@@ -57,9 +58,50 @@ export function registerApplicationAdmin(app: FastifyInstance, db: Pool, auth: R
     );
     return reply.code(204).send();
   });
+  if (!webhooksEnabled) return;
+  app.get<{ Params: { id: string } }>('/:id/webhook', { schema: { params: idParams } }, async (request) => {
+    const id = request.params.id.toLowerCase();
+    const [[config]] = await db.execute<RowDataPacket[]>(
+      'SELECT callback_url AS url FROM gateway_webhooks WHERE application_id = ?', [id],
+    );
+    const [history] = await db.execute(
+      `SELECT events.id, events.job_status AS jobStatus, events.delivery_status AS status, events.attempts,
+        (SELECT http_status FROM gateway_webhook_attempts
+         WHERE event_id = events.id ORDER BY attempt_no DESC LIMIT 1) AS httpStatus
+       FROM gateway_webhook_events events WHERE events.application_id = ?
+       ORDER BY events.occurred_at DESC, events.id DESC LIMIT 10`,
+      [id],
+    );
+    return { url: config?.url ?? '', history };
+  });
+  app.put<{ Params: { id: string }; Body: { url: string; secret: string } }>('/:id/webhook', {
+    schema: {
+      params: idParams,
+      body: {
+        type: 'object', required: ['url', 'secret'],
+        properties: { url: { type: 'string', maxLength: 300 }, secret: { type: 'string', maxLength: 128 } },
+      },
+    },
+  }, async (request, reply) => {
+    const { url, secret } = request.body;
+    const id = request.params.id.toLowerCase();
+    if (!url) {
+      await db.execute('DELETE FROM gateway_webhooks WHERE application_id = ?', [id]);
+      return reply.code(204).send();
+    }
+    if (!validCallback(url) || secret.length < 32) return reply.code(400).send({ error: 'Invalid webhook configuration' });
+    const [result] = await db.execute<ResultSetHeader>(
+      `INSERT INTO gateway_webhooks (application_id, revision, callback_url, signing_secret)
+       SELECT id, ?, ?, ? FROM gateway_applications WHERE id = ?
+       ON DUPLICATE KEY UPDATE revision = VALUES(revision), callback_url = VALUES(callback_url),
+         signing_secret = VALUES(signing_secret)`,
+      [randomUUID(), url, Buffer.from(secret), id],
+    );
+    return reply.code(result.affectedRows ? 204 : 404).send();
+  });
 }
 
-export function registerApplicationApi(app: FastifyInstance, db: Pool) {
+export function registerApplicationApi(app: FastifyInstance, db: Pool, allowSimulatedFailure: boolean) {
   app.decorateRequest('applicationId', null);
   app.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
@@ -72,15 +114,17 @@ export function registerApplicationApi(app: FastifyInstance, db: Pool) {
     if (!application) return reply.code(401).send({ error: 'Unauthorized' });
     request.setDecorator('applicationId', application.application_id);
   });
-  app.put<{ Params: { id: string }; Body: { delaySeconds: number } }>(
-    '/jobs/:id', { schema: { params: idParams, body: jobBody } }, async (request, reply) => {
+  app.put<{ Params: { id: string }; Body: { delaySeconds: number; failOnce?: boolean } }>(
+    '/jobs/:id', {
+      schema: { params: idParams, body: { ...jobBody, properties: { ...jobBody.properties, failOnce: { type: 'boolean' } } } },
+    }, async (request, reply) => {
       const applicationId = request.getDecorator<string>('applicationId');
       const id = request.params.id.toLowerCase();
       const connection = await db.getConnection();
       let jobId = randomUUID();
       try {
         await connection.beginTransaction();
-        await enqueueJob(connection, jobId, request.body.delaySeconds);
+        await enqueueJob(connection, jobId, request.body.delaySeconds, allowSimulatedFailure && request.body.failOnce);
         await connection.execute(
           'INSERT INTO gateway_application_jobs (application_id, request_id, job_id) VALUES (?, ?, ?)',
           [applicationId, id, jobId],

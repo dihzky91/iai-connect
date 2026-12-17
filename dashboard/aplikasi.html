@@ -42,6 +42,26 @@
           <input id="secret" readonly aria-describedby="key-help">
           <p id="key-help">Salin sekarang. Nilai ini hanya ditampilkan saat pembuatan.</p>
         </div>
+        <section id="webhook" class="device-state" data-webhooks="local" aria-labelledby="webhook-title" hidden>
+          <h2 id="webhook-title">Webhook status</h2>
+          <form id="webhook-form">
+            <label for="webhook-url">URL callback lokal</label>
+            <input id="webhook-url" type="url" maxlength="300" required
+              pattern="http://127[.]0[.]0[.]1:3102/webhooks/[a-zA-Z0-9_\-]+" aria-describedby="webhook-help">
+            <p id="webhook-help">Gunakan http://127.0.0.1:3102/webhooks/nama-aplikasi.</p>
+            <label for="webhook-secret">Secret webhook</label>
+            <input id="webhook-secret" type="password" autocomplete="new-password" minlength="32" maxlength="128" required>
+            <p>Gunakan minimal 32 karakter. Isi kembali secret setiap kali menyimpan.</p>
+            <div class="webhook-actions">
+              <button type="submit">Simpan webhook</button>
+              <button type="button" id="disable-webhook" class="secondary" disabled>Nonaktifkan webhook</button>
+            </div>
+          </form>
+          <h3>Pengiriman terakhir</h3>
+          <ul id="webhook-history"></ul>
+          <button type="button" id="refresh-webhook" class="secondary">Muat ulang pengiriman</button>
+          <p id="webhook-feedback" role="status"></p>
+        </section>
       </section>
       <aside aria-labelledby="application-title">
         <h2 id="application-title">Daftarkan aplikasi</h2>

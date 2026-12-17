@@ -1,5 +1,15 @@
 # IAI Connect — PoC Hostinger
 
+## Uji webhook status lokal
+
+1. Terapkan `sql/006-webhooks.sql` pada database pengembangan yang sudah memuat migrasi 001–005.
+2. Buat secret acak dengan `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Di terminal penerima, isi `$env:WEBHOOK_SECRET` dengan secret itu, lalu jalankan `node scripts/webhook-receiver.cjs`. Tambahkan `--fail-first` untuk membalas HTTP 500 pada percobaan pertama setiap event.
+3. Jalankan `npm run dev`. Di **Aplikasi**, pilih aplikasi, isi URL seperti `http://127.0.0.1:3102/webhooks/simulasi` dan masukkan secret yang sama.
+4. Gunakan API key aplikasi untuk membuat tugas melalui `PUT /api/v1/jobs/:id` dengan `{"delaySeconds":0}`. Tambahkan `"failOnce":true` untuk mensimulasikan tugas gagal dalam mode lokal. Klik **Proses antrean** dan muat ulang pengiriman di tab **Aplikasi**.
+5. Untuk menguji retry setelah HTTP 500, tunggu 10 detik, lalu klik **Proses antrean** lagi. Jika percobaan kedua juga gagal karena koneksi atau HTTP 5xx, percobaan terakhir siap 60 detik kemudian.
+
+Penerima memverifikasi header `X-IAI-Signature: sha256=<hex>` terhadap HMAC-SHA256 dari body mentah. Gunakan `id` dalam body untuk mengenali pengiriman ulang. Mengubah atau menonaktifkan konfigurasi membatalkan event yang masih menunggu pada konfigurasi sebelumnya.
+
 ## Panel admin
 
 Untuk memakai TiDB Cloud Starter sebagai database pengembangan, pilih **MySQL-compatible** dan salin nilai dari dialog **Connect** ke `.env.local` di root proyek.
@@ -10,11 +20,11 @@ DB_PORT=4000
 DB_TLS=true
 DB_USER=username-lengkap-dari-tidb
 DB_PASSWORD='password-database'
-DB_NAME=iai_connect_dev
+DB_NAME=connect-dev-db
 POC_TOKEN=token-acak-minimal-32-karakter
 ```
 
-Buat database `iai_connect_dev` terlebih dahulu. `npm run dev` membaca `.env.local` setelah `.env` dan memerlukan Node.js 22.9 atau lebih baru. Deployment Hostinger tetap memakai nilai database dari hPanel.
+Gunakan database pengembangan `connect-dev-db`. `npm run dev` membaca `.env.local` setelah `.env` dan memerlukan Node.js 22.9 atau lebih baru. Deployment Hostinger tetap memakai nilai database dari hPanel.
 
 Jalankan `sql/002-admin.sql` pada database pengembangan yang sudah memuat `sql/001-poc.sql`. Buat hash untuk akun pertama dari PowerShell. Prompt menyembunyikan karakter yang diketik.
 

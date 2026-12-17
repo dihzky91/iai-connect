@@ -8,6 +8,7 @@ import { adminAuth } from './admin-auth.js';
 import { registerApplicationAdmin, registerApplicationApi } from './applications.js';
 import { drainQueue, enqueueJob, jobBody, jobStatus, retryJob, uuid } from './queue.js';
 import { registerTemplates } from './templates.js';
+import { drainWebhooks } from './webhooks.js';
 
 const { POC_TOKEN, DB_HOST, DB_PORT, DB_TLS, DB_USER, DB_PASSWORD, DB_NAME, PORT } = process.env;
 if (!POC_TOKEN || POC_TOKEN.length < 32 || !DB_USER || !DB_PASSWORD || !DB_NAME) {
@@ -53,7 +54,7 @@ app.register(async (admin) => {
     readFileSync(new URL('../dashboard/login.html', import.meta.url), 'utf8').replace('<!-- login-error -->', message),
   );
   auth.register(admin, renderLogin);
-  admin.register(async (applications) => registerApplicationAdmin(applications, db, auth), { prefix: '/api/applications' });
+  admin.register(async (applications) => registerApplicationAdmin(applications, db, auth, localDashboard), { prefix: '/api/applications' });
   admin.register(async (templates) => registerTemplates(templates, db, auth), { prefix: '/api/templates' });
   const assets = [
     ['', 'index.html', 'text/html; charset=utf-8'],
@@ -74,14 +75,15 @@ app.register(async (admin) => {
         if (!role) return reply.redirect('/admin/login');
         if ((path === '/aplikasi' || path === '/template') && role !== 'admin') return reply.redirect('/admin');
         const link = role === 'admin' ? '<a href="/admin/aplikasi">Aplikasi</a><a href="/admin/template">Template</a>' : '';
-        return reply.type(contentType).send(content.toString('utf8').replace('<!-- applications-nav -->', link));
+        return reply.type(contentType).send(content.toString('utf8').replace('<!-- applications-nav -->', link)
+          .replace('data-webhooks="local"', localDashboard ? 'data-webhooks="enabled"' : ''));
       }
       return reply.type(contentType).send(content);
     });
   }
 }, { prefix: '/admin' });
 
-app.register(async (api) => registerApplicationApi(api, db), { prefix: '/api/v1' });
+app.register(async (api) => registerApplicationApi(api, db, localDashboard), { prefix: '/api/v1' });
 
 app.get('/health', async () => ({ ok: true }));
 if (localDashboard) app.get('/', async (_request, reply) => reply.redirect('/admin'));
@@ -148,7 +150,11 @@ app.register(async (diagnostics) => {
     },
   );
 
-  diagnostics.post('/drain', async () => drainQueue(db));
+  diagnostics.post('/drain', async () => {
+    const result = await drainQueue(db, localDashboard);
+    if (localDashboard) await drainWebhooks(db);
+    return result;
+  });
 
   diagnostics.post<{ Params: { id: string } }>('/jobs/:id/retry', {
     schema: { params: { type: 'object', required: ['id'], properties: { id: uuid } } },

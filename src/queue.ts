@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import { recordWebhook } from './webhooks.js';
 
 export const uuid = {
   type: 'string',
@@ -27,7 +28,7 @@ export async function enqueueJob(db: Pool | PoolConnection, id: string, delaySec
   );
 }
 
-export async function drainQueue(db: Pool) {
+export async function drainQueue(db: Pool, webhooksEnabled = false) {
   const claimId = randomUUID();
   const [claim] = await db.execute<ResultSetHeader>(
     `UPDATE poc_jobs SET claim_id = ?, claim_until = UTC_TIMESTAMP(3) + INTERVAL 1 MINUTE
@@ -62,6 +63,7 @@ export async function drainQueue(db: Pool) {
          WHERE id = ?`,
         [attempt, Boolean(failure), Boolean(failure), job.id],
       );
+      if (webhooksEnabled) await recordWebhook(connection, job.id, failure ? 'failed' : 'completed');
       if (failure) failed += 1;
       else completed += 1;
     }

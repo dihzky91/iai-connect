@@ -7,6 +7,7 @@ const keyForm = document.querySelector('#new-key');
 const issuedKey = document.querySelector('#issued-key');
 const secret = document.querySelector('#secret');
 const feedback = document.querySelector('#feedback');
+const webhook = document.querySelector('[data-webhooks="enabled"]');
 const base = '/admin/api/applications';
 let entries = [];
 
@@ -60,6 +61,7 @@ async function refresh(preferred = application.value) {
   if (result.applications.some(app => app.id === preferred)) application.value = preferred;
   application.disabled = !result.applications.length;
   renderKeys();
+  if (webhook) void loadWebhook();
 }
 
 async function run(button, action) {
@@ -78,7 +80,78 @@ application.addEventListener('change', () => {
   secret.value = '';
   issuedKey.hidden = true;
   renderKeys();
+  if (webhook) void loadWebhook();
 });
+
+async function loadWebhook() {
+  webhook.hidden = !application.value;
+  if (webhook.hidden) return;
+  const appId = application.value;
+  const urlInput = document.querySelector('#webhook-url');
+  const secretInput = document.querySelector('#webhook-secret');
+  const history = document.querySelector('#webhook-history');
+  const status = document.querySelector('#webhook-feedback');
+  const save = document.querySelector('#webhook-form button[type="submit"]');
+  const disable = document.querySelector('#disable-webhook');
+  save.disabled = true;
+  disable.disabled = true;
+  urlInput.value = '';
+  secretInput.value = '';
+  history.replaceChildren();
+  status.textContent = 'Memuat webhook…';
+  try {
+    const result = await request(`/${appId}/webhook`);
+    if (appId !== application.value) return;
+    const labels = { pending: 'Menunggu', delivered: 'Terkirim', failed: 'Gagal dikirim', cancelled: 'Dibatalkan' };
+    urlInput.value = result.url;
+    history.replaceChildren(...result.history.map(event => {
+      const item = document.createElement('li');
+      const job = event.jobStatus === 'completed' ? 'Tugas selesai' : 'Tugas gagal';
+      const response = event.httpStatus ? ` · HTTP ${event.httpStatus}` : '';
+      item.textContent = `${job} · ${labels[event.status]} · ${event.attempts} percobaan${response}`;
+      return item;
+    }));
+    status.textContent = result.history.length ? '' : 'Belum ada pengiriman webhook.';
+    disable.disabled = !result.url;
+    save.disabled = false;
+  } catch {
+    if (appId === application.value) status.textContent = 'Gagal memuat webhook.';
+  }
+}
+
+if (webhook) {
+  const form = document.querySelector('#webhook-form');
+  const disable = document.querySelector('#disable-webhook');
+  const save = form.querySelector('button[type="submit"]');
+  const status = document.querySelector('#webhook-feedback');
+  async function updateWebhook(url, signingSecret) {
+    const appId = application.value;
+    save.disabled = true;
+    const wasDisabled = disable.disabled;
+    disable.disabled = true;
+    try {
+      await request(`/${appId}/webhook`, 'PUT', { url, secret: signingSecret });
+    } catch {
+      if (appId === application.value) {
+        status.textContent = 'Gagal menyimpan webhook. Periksa URL dan secret.';
+        save.disabled = false;
+        disable.disabled = wasDisabled;
+      }
+      return;
+    }
+    if (appId !== application.value) return;
+    await loadWebhook();
+    if (appId === application.value && !save.disabled) {
+      status.textContent = url ? 'Webhook disimpan.' : 'Webhook dinonaktifkan.';
+    }
+  }
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    void updateWebhook(document.querySelector('#webhook-url').value, document.querySelector('#webhook-secret').value);
+  });
+  disable.addEventListener('click', () => void updateWebhook('', ''));
+  document.querySelector('#refresh-webhook').addEventListener('click', () => void loadWebhook());
+}
 appForm.addEventListener('submit', event => {
   event.preventDefault();
   void run(appForm.querySelector('button'), async () => {

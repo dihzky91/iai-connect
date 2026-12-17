@@ -30,6 +30,10 @@ h1, h2, p, dl, dd { margin: 0; }
 #application { width: 100%; min-height: 44px; margin-block: .35rem .75rem; font: inherit; }
 #keys td:first-child { font-family: inherit; }
 #new-key button { margin-top: .65rem; }
+#webhook-help { overflow-wrap: anywhere; }
+#webhook-form p { color: var(--muted); font-size: .9rem; margin-bottom: .65rem; }
+.webhook-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+#webhook-history:empty { display: none; }
 .job-table { overflow-x: auto; }
 .job-detail { margin-top: .3rem; color: var(--muted); font: .85rem/1.45 "Segoe UI", system-ui, sans-serif; }
 .job-retry { display: block; margin-top: .4rem; }
