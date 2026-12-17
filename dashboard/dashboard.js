@@ -12,6 +12,8 @@ const form = document.querySelector('#create');
 const delay = document.querySelector('#delay');
 const failOnce = document.querySelector('#fail-once');
 const feedback = document.querySelector('#feedback');
+const compose = document.querySelector('#compose');
+const webhooksEnabled = document.body.dataset.webhooks === 'enabled';
 const timeFormat = new Intl.DateTimeFormat('id-ID', {
   dateStyle: 'medium',
   timeStyle: 'medium',
@@ -19,6 +21,7 @@ const timeFormat = new Intl.DateTimeFormat('id-ID', {
 });
 let connected = false;
 const labels = { pending: 'Menunggu', processing: 'Diproses', completed: 'Selesai', failed: 'Gagal' };
+const deliveryLabels = { pending: 'Menunggu pengiriman', delivered: 'Terkirim', failed: 'Gagal dikirim', cancelled: 'Dibatalkan' };
 
 async function request(path, method = 'GET', body) {
   const headers = {};
@@ -48,13 +51,51 @@ function detail(element, text) {
   element.append(line);
 }
 
+function webhookDetails(job, open) {
+  const panel = document.createElement('details');
+  panel.className = 'job-webhooks';
+  const summary = document.createElement('summary');
+  summary.textContent = 'Riwayat webhook';
+  const content = document.createElement('div');
+  content.setAttribute('role', 'status');
+  panel.append(summary, content);
+  panel.addEventListener('toggle', async () => {
+    if (!panel.open) return;
+    content.textContent = 'Memuat pengiriman…';
+    try {
+      const history = await request(`/poc/jobs/${job.id}/webhooks`);
+      content.textContent = history.length ? '' : 'Belum ada event webhook untuk tugas ini.';
+      let eventId;
+      for (const entry of history) {
+        if (eventId !== entry.id) {
+          eventId = entry.id;
+          detail(content, `Tugas ${labels[entry.jobStatus].toLowerCase()} · ${deliveryLabels[entry.status]}`);
+          detail(content, `Event ${eventId}`);
+        }
+        if (entry.attempt !== null) {
+          const result = entry.httpStatus ? `HTTP ${entry.httpStatus}` : 'Tanpa respons HTTP';
+          detail(content, `Percobaan ${entry.attempt} · ${result} · ${timeFormat.format(new Date(entry.attemptedAt))}`);
+        }
+      }
+    } catch {
+      content.textContent = 'Riwayat gagal dimuat. Tutup lalu buka kembali untuk mencoba lagi.';
+    }
+  });
+  panel.open = open;
+  return panel;
+}
+
 function renderQueue({ pending, completed, failed, jobs }, role) {
   counts.textContent = `${pending} aktif · ${completed} selesai · ${failed} gagal`;
   queueState.textContent = jobs.length ? '' : 'Belum ada tugas dalam antrean.';
   table.hidden = jobs.length === 0;
   limit.hidden = pending + completed + failed <= jobs.length;
+  const expanded = new Set([...rows.querySelectorAll('details[open]')].map(panel => panel.closest('tr').id));
   rows.replaceChildren(...jobs.map(job => {
     const row = document.createElement('tr');
+    row.id = `job-${job.id}`;
+    const selected = location.hash === `#${row.id}`;
+    if (selected) row.className = 'selected-job';
     const identity = cell(job.id);
     detail(identity, job.applicationName ?? 'Panel');
     if (job.templateName) detail(identity, job.templateName);
@@ -73,6 +114,9 @@ function renderQueue({ pending, completed, failed, jobs }, role) {
       }, 'Menjadwalkan ulang…', 'Gagal menjadwalkan ulang. Muat ulang untuk melihat status tugas.'));
       status.append(retry);
     }
+    if (webhooksEnabled && job.applicationName) {
+      status.append(webhookDetails(job, expanded.has(row.id) || selected));
+    }
     const time = cell('');
     detail(time, `Jadwal ${timeFormat.format(new Date(job.availableAt))}`);
     if (job.completedAt) detail(time, `Selesai ${timeFormat.format(new Date(job.completedAt))}`);
@@ -82,11 +126,14 @@ function renderQueue({ pending, completed, failed, jobs }, role) {
 }
 
 async function refresh() {
+  const selectedJob = /^#job-([0-9a-f-]{36})$/.exec(location.hash)?.[1];
+  const queuePath = selectedJob ? `/poc/jobs?job=${selectedJob}` : '/poc/jobs';
   const [health, queue, session] = await Promise.allSettled([
-    request('/health'), request('/poc/jobs'), request('/admin/session'),
+    request('/health'), request(queuePath), request('/admin/session'),
   ]);
   const role = session.status === 'fulfilled' ? session.value.role : undefined;
   document.querySelector('#queue-actions').hidden = role !== 'admin';
+  compose.hidden = role !== 'admin';
   const online = health.status === 'fulfilled' && health.value.ok;
   showStatus(serverStatus, online ? 'Aktif' : 'Putus', online ? 'good' : 'error');
   connected = queue.status === 'fulfilled';
@@ -136,4 +183,8 @@ drainButton.addEventListener('click', () => {
     return completed ? `${completed} tugas selesai diproses.` : 'Belum ada tugas yang siap diproses.';
   }, 'Memproses antrean…', 'Antrean gagal diproses. Coba lagi.');
 });
-refreshButton.click();
+void run(async () => '', 'Memuat antrean…', 'Gagal memuat antrean.').then(() => {
+  if (location.hash.startsWith('#job-')) {
+    document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'nearest' });
+  }
+});

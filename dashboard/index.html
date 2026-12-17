@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/admin/dashboard.css">
   <script src="/admin/dashboard.js" defer></script>
 </head>
-<body>
+<body data-webhooks="local">
   <header class="masthead">
     <div class="frame masthead-inner">
       <span class="wordmark">IAI <strong>Connect</strong></span>
@@ -37,7 +37,10 @@
             <h2 id="queue-title">Daftar tugas</h2>
             <p id="counts">Memuat antrean…</p>
           </div>
-          <button id="refresh" type="button" class="secondary">Muat ulang</button>
+          <div class="queue-controls">
+            <a id="compose" href="/admin/template#simulation" hidden>Kirim simulasi</a>
+            <button id="refresh" type="button" class="secondary">Muat ulang</button>
+          </div>
         </div>
         <div id="queue-body">
           <p id="queue-state" role="status"></p>

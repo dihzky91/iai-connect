@@ -101,8 +101,29 @@ app.register(async (diagnostics) => {
     return { bootId, uptimeSeconds: process.uptime(), rssBytes: process.memoryUsage.rss() };
   });
 
-  diagnostics.get('/jobs', async (_request, reply) => {
-    const [jobs] = await db.query<RowDataPacket[]>(`
+  if (localDashboard) {
+    diagnostics.get<{ Params: { id: string } }>('/jobs/:id/webhooks', {
+      schema: { params: { type: 'object', required: ['id'], properties: { id: uuid } } },
+    }, async (request, reply) => {
+      const [history] = await db.execute<RowDataPacket[]>(`
+        SELECT events.id, events.job_status AS jobStatus, events.delivery_status AS status,
+          attempts.attempt_no AS attempt, attempts.http_status AS httpStatus,
+          DATE_FORMAT(attempts.attempted_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS attemptedAt
+        FROM gateway_application_jobs links
+        JOIN gateway_webhook_events events
+          ON events.application_id = links.application_id AND events.job_id = links.job_id
+        LEFT JOIN gateway_webhook_attempts attempts ON attempts.event_id = events.id
+        WHERE links.job_id = ?
+        ORDER BY events.occurred_at DESC, events.id DESC, attempts.attempt_no
+      `, [request.params.id.toLowerCase()]);
+      return reply.header('Cache-Control', 'no-store').send(history);
+    });
+  }
+
+  diagnostics.get<{ Querystring: { job?: string } }>('/jobs', {
+    schema: { querystring: { type: 'object', properties: { job: uuid } } },
+  }, async (request, reply) => {
+    const [jobs] = await db.execute<RowDataPacket[]>(`
         SELECT jobs.id, applications.name AS applicationName, messages.template_name AS templateName, ${jobStatus} AS status,
           DATE_FORMAT(jobs.available_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS availableAt,
           DATE_FORMAT(jobs.completed_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS completedAt,
@@ -117,11 +138,11 @@ app.register(async (diagnostics) => {
         LEFT JOIN gateway_application_jobs links ON links.job_id = jobs.id
         LEFT JOIN gateway_applications applications ON applications.id = links.application_id
         LEFT JOIN scheduled_messages messages ON messages.job_id = jobs.id
-        ORDER BY jobs.completed_at IS NOT NULL,
+        ORDER BY (jobs.id = ?) DESC, jobs.completed_at IS NOT NULL,
           CASE WHEN jobs.completed_at IS NULL THEN jobs.available_at END ASC,
           jobs.completed_at DESC, jobs.id
         LIMIT 50
-    `);
+    `, [request.query.job?.toLowerCase() ?? null]);
     return reply.header('Cache-Control', 'no-store').send({
       pending: Number(jobs[0]?.pendingCount ?? 0),
       completed: Number(jobs[0]?.completedCount ?? 0),

@@ -6,6 +6,10 @@ const scheduleForm = document.querySelector('#schedule-form');
 const nameInput = document.querySelector('#template-name');
 const bodyInput = document.querySelector('#template-body');
 const scheduleTime = document.querySelector('#scheduled-at');
+const applicationPicker = document.querySelector('#simulation-application');
+const timing = document.querySelector('#simulation-timing');
+const scheduledFields = document.querySelector('#simulation-schedule');
+const resultLink = document.querySelector('#simulation-result');
 const variableFields = document.querySelector('#template-variables');
 const preview = document.querySelector('#message-preview');
 const previewButton = document.querySelector('#preview-button');
@@ -14,6 +18,13 @@ const scheduleFeedback = document.querySelector('#schedule-feedback');
 const state = document.querySelector('#template-state');
 let templates = [];
 let requestId;
+
+function showTiming() {
+  const scheduled = timing.value === 'scheduled';
+  scheduledFields.hidden = !scheduled;
+  scheduleTime.disabled = !scheduled;
+  scheduleTime.required = scheduled;
+}
 
 async function request(path = '', method = 'GET', body) {
   const response = await fetch(base + path, {
@@ -44,8 +55,12 @@ function showEditor() {
 
 function showSchedule() {
   const template = templates.find(item => item.id === picker.value);
-  scheduleForm.hidden = !template;
-  state.textContent = template ? '' : 'Belum ada template. Simpan template untuk mulai menjadwalkan.';
+  scheduleForm.hidden = !template || !applicationPicker.value;
+  if (!applicationPicker.value) {
+    state.textContent = 'Buat aplikasi di menu Aplikasi untuk mengirim simulasi.';
+  } else {
+    state.textContent = template ? '' : 'Simpan template untuk mengirim simulasi.';
+  }
   resetPreview();
   variableFields.replaceChildren(...(template?.variables ?? []).map((name, index) => {
     const field = document.createElement('div');
@@ -76,21 +91,25 @@ async function refresh(selected = picker.value, edited = editor.value) {
 const values = () => Object.fromEntries([...variableFields.querySelectorAll('input')].map(input => [input.name, input.value]));
 
 async function run(form, feedback, pending, action) {
-  const buttons = [...form.querySelectorAll('button')];
-  if (buttons.some(button => button.disabled)) return;
-  buttons.forEach(button => { button.disabled = true; });
+  if (form.getAttribute('aria-busy') === 'true') return;
+  form.setAttribute('aria-busy', 'true');
+  const controls = [...form.elements].filter(control => !control.disabled);
+  controls.forEach(control => { control.disabled = true; });
   feedback.textContent = pending;
   try {
     feedback.textContent = await action();
   } catch (error) {
     feedback.textContent = error.message;
   } finally {
-    buttons.forEach(button => { button.disabled = false; });
+    controls.forEach(control => { control.disabled = false; });
+    form.removeAttribute('aria-busy');
+    if (form === scheduleForm) showTiming();
   }
 }
 
 editor.addEventListener('change', showEditor);
 picker.addEventListener('change', showSchedule);
+timing.addEventListener('change', showTiming);
 scheduleForm.addEventListener('input', resetPreview);
 templateForm.addEventListener('submit', event => {
   event.preventDefault();
@@ -119,21 +138,34 @@ previewButton.addEventListener('click', () => {
 scheduleForm.addEventListener('submit', event => {
   event.preventDefault();
   void run(scheduleForm, scheduleFeedback, 'Menjadwalkan pesan…', async () => {
-    const time = scheduleTime.value;
+    const time = timing.value === 'scheduled' ? scheduleTime.value : '';
     const scheduledAt = time ? new Date(`${time}+07:00`) : null;
     if (scheduledAt && Number.isNaN(scheduledAt.valueOf())) throw new Error('Tanggal atau jam tidak valid.');
     const id = requestId ??= crypto.randomUUID();
     const result = await request(`/schedule/${id}`, 'PUT', {
       templateId: picker.value,
+      applicationId: applicationPicker.value,
       values: values(),
       scheduledAt: scheduledAt?.toISOString(),
     });
-    scheduleForm.reset();
-    resetPreview();
-    return `Tugas ${result.id} masuk antrean.`;
+    scheduleTime.value = '';
+    timing.value = 'now';
+    showSchedule();
+    resultLink.href = `/admin#job-${result.id}`;
+    resultLink.hidden = false;
+    return 'Simulasi masuk antrean.';
   });
 });
 
-void refresh().catch(() => {
-  state.textContent = 'Gagal memuat template. Muat ulang halaman untuk mencoba lagi.';
+async function loadSimulation() {
+  const response = await fetch('/admin/api/applications', { cache: 'no-store' });
+  if (response.status === 401) location.assign('/admin/login');
+  if (!response.ok) throw new Error('Gagal memuat aplikasi.');
+  const { applications } = await response.json();
+  applicationPicker.replaceChildren(...applications.map(item => new Option(item.name, item.id)));
+  await refresh();
+}
+
+void loadSimulation().catch(() => {
+  state.textContent = 'Gagal memuat aplikasi atau template. Muat ulang halaman untuk mencoba lagi.';
 });

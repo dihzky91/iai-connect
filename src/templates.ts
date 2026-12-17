@@ -21,7 +21,7 @@ const values = {
 };
 type Template = { name: string; body: string };
 type Values = { values: Record<string, string> };
-type Schedule = Values & { templateId: string; scheduledAt?: string };
+type Schedule = Values & { templateId: string; applicationId?: string; scheduledAt?: string };
 
 export function registerTemplates(app: FastifyInstance, db: Pool, auth: ReturnType<typeof adminAuth>) {
   app.addHook('onRequest', async (request, reply) => {
@@ -73,7 +73,7 @@ export function registerTemplates(app: FastifyInstance, db: Pool, auth: ReturnTy
   app.put<{ Params: { id: string }; Body: Schedule }>('/schedule/:id', {
     schema: { params, body: {
       type: 'object', required: ['templateId', 'values'],
-      properties: { templateId: uuid, values, scheduledAt: {
+      properties: { templateId: uuid, applicationId: uuid, values, scheduledAt: {
         type: 'string', pattern: '^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$',
       } },
     } },
@@ -82,7 +82,7 @@ export function registerTemplates(app: FastifyInstance, db: Pool, auth: ReturnTy
     const id = request.params.id.toLowerCase();
     const [[existing]] = await db.execute<RowDataPacket[]>('SELECT job_id FROM scheduled_messages WHERE job_id = ?', [id]);
     if (existing) return reply.code(202).send({ id });
-    const { templateId, scheduledAt } = request.body;
+    const { templateId, applicationId, scheduledAt } = request.body;
     let time: string | null = null;
     if (scheduledAt) {
       const date = new Date(scheduledAt);
@@ -97,6 +97,16 @@ export function registerTemplates(app: FastifyInstance, db: Pool, auth: ReturnTy
     const connection = await db.getConnection();
     try {
       await connection.beginTransaction();
+      const appId = applicationId?.toLowerCase();
+      if (appId) {
+        const [[application]] = await connection.execute<RowDataPacket[]>(
+          'SELECT id FROM gateway_applications WHERE id = ?', [appId],
+        );
+        if (!application) {
+          await connection.rollback();
+          return reply.code(404).send({ error: 'Aplikasi tidak ditemukan.' });
+        }
+      }
       await connection.execute(
         'INSERT INTO poc_jobs (id, available_at) VALUES (?, COALESCE(CAST(? AS DATETIME(3)), UTC_TIMESTAMP(3)))',
         [id, time],
@@ -105,6 +115,12 @@ export function registerTemplates(app: FastifyInstance, db: Pool, auth: ReturnTy
         'INSERT INTO scheduled_messages (job_id, template_name, body) VALUES (?, ?, ?)',
         [id, rendered.name, rendered.body],
       );
+      if (appId) {
+        await connection.execute(
+          'INSERT INTO gateway_application_jobs (application_id, request_id, job_id) VALUES (?, ?, ?)',
+          [appId, id, id],
+        );
+      }
       await connection.commit();
     } catch (error) {
       await connection.rollback();

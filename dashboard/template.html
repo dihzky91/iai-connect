@@ -23,22 +23,30 @@
   <main class="frame">
     <div class="intro"><h1>Template pesan</h1></div>
     <div class="workspace">
-      <section class="queue device-panel" aria-labelledby="schedule-title">
-        <h2 id="schedule-title">Jadwalkan simulasi</h2>
-        <label for="template-select">Template</label>
-        <select id="template-select" disabled></select>
-        <p id="template-state" role="status">Memuat template…</p>
+      <section id="simulation" class="queue device-panel" aria-labelledby="schedule-title">
+        <h2 id="schedule-title">Kirim simulasi</h2>
+        <p id="template-state" role="status">Memuat aplikasi dan template…</p>
         <form id="schedule-form" hidden>
+          <label for="simulation-application">Aplikasi</label>
+          <select id="simulation-application" required></select>
+          <label for="template-select">Template</label>
+          <select id="template-select" required></select>
           <div id="template-variables"></div>
           <button id="preview-button" class="secondary" type="button">Pratinjau pesan</button>
           <output id="message-preview" aria-live="polite" hidden></output>
-          <label for="scheduled-at">Tanggal dan jam (WIB)</label>
-          <input type="datetime-local" id="scheduled-at" aria-describedby="schedule-help">
-          <p id="schedule-help">Kosongkan untuk memasukkan pesan ke antrean sekarang. Pesan diproses dalam simulasi.</p>
+          <label for="simulation-timing">Waktu siap diproses</label>
+          <select id="simulation-timing">
+            <option value="now">Sekarang</option>
+            <option value="scheduled">Jadwalkan</option>
+          </select>
+          <div id="simulation-schedule" hidden>
+            <label for="scheduled-at">Tanggal dan jam (WIB)</label>
+            <input type="datetime-local" id="scheduled-at" disabled>
+          </div>
           <button type="submit">Masukkan ke antrean</button>
         </form>
         <p id="schedule-feedback" role="status"></p>
-        <a href="/admin">Lihat antrean</a>
+        <a id="simulation-result" href="/admin" hidden>Lihat tugas di antrean</a>
       </section>
       <aside aria-labelledby="edit-title">
         <h2 id="edit-title">Simpan template</h2>
