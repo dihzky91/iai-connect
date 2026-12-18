@@ -88,6 +88,8 @@ Dengan `npm run dev`, gunakan **Proses antrean** setelah jadwal tiba. Untuk uji 
 
 Saat memakai database pengembangan bersama, jalankan mode otomatis pada satu perangkat agar webhook simulasi diproses oleh penerima lokal perangkat tersebut. Jalankan penerima webhook sebelum memulai uji pengiriman otomatis.
 
+Di panel **Antrean**, buka **Detail tugas** untuk melihat riwayat webhook dan, sebagai admin, isi pesan yang tersimpan saat tugas dibuat.
+
 Menu **Perangkat** menyimulasikan status pairing Baileys di browser. Status kembali ke awal saat halaman dimuat ulang. Uji Baileys live mengikuti PoC 72 jam di Hostinger, konfirmasi dukungan koneksi dan siklus hidup proses dari Hostinger, serta penilaian ketentuan WhatsApp. [Roadmap PoC](https://app.notion.com/p/43721dc38ef78148b929f50349de63a1)
 
 ## Rencana admin panel produk

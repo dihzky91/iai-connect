@@ -42,6 +42,12 @@ export function registerTemplates(app: FastifyInstance, db: Pool, auth: ReturnTy
     return { status: 200 as const, name: template.name as string, body };
   }
 
+  app.get<{ Params: { id: string } }>('/jobs/:id', { schema: { params } }, async (request) => {
+    const [[message]] = await db.execute<RowDataPacket[]>(
+      'SELECT body FROM scheduled_messages WHERE job_id = ?', [request.params.id.toLowerCase()],
+    );
+    return { body: message?.body ?? null };
+  });
   app.get('/', async () => {
     const [templates] = await db.query<RowDataPacket[]>('SELECT id, name, body FROM message_templates ORDER BY name, id');
     return templates.map(({ id, name, body }) => ({ id, name, body, variables: names(body) }));

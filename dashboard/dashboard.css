@@ -64,8 +64,10 @@ dd { font-weight: 650; }
 .queue-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem; padding: 1.15rem 1.25rem; }
 .queue-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
 .queue-controls a, #simulation-result { display: inline-flex; align-items: center; min-height: 44px; color: var(--green); }
-.job-webhooks summary { display: list-item; align-content: center; min-height: 44px; color: var(--green); cursor: pointer; }
-.job-webhooks .job-detail { font-weight: normal; }
+.job-panel { font-weight: normal; }
+.job-panel summary { display: list-item; align-content: center; min-height: 44px; color: var(--green); cursor: pointer; }
+.job-section { margin-top: .5rem; font-weight: 650; }
+.message-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .selected-job { background: #edf1e8; }
 h2 { font-size: 1.2rem; letter-spacing: -.02em; }
 #counts, #auto-drain-status, .limit, #delay-help, .processing p { color: var(--muted); font-size: .9rem; }

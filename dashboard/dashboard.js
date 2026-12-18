@@ -52,40 +52,68 @@ function detail(element, text) {
   element.append(line);
 }
 
-function webhookDetails(job, open) {
-  const panel = document.createElement('details');
-  panel.className = 'job-webhooks';
-  const summary = document.createElement('summary');
-  summary.textContent = 'Riwayat webhook';
+async function loadMessage(job, content) {
+  if (content.dataset.loaded) return;
+  content.textContent = 'Memuat isi pesan…';
+  try {
+    const { body } = await request(`/admin/api/templates/jobs/${job.id}`);
+    content.textContent = body ?? 'Isi pesan tersimpan tidak tersedia.';
+    content.classList.toggle('message-body', body !== null);
+    content.dataset.loaded = 'true';
+  } catch {
+    content.textContent = 'Isi pesan gagal dimuat. Tutup lalu buka kembali untuk mencoba lagi.';
+  }
+}
+
+async function loadWebhooks(job, content) {
+  if (!content.dataset.snapshot) content.textContent = 'Memuat pengiriman…';
+  try {
+    const history = await request(`/poc/jobs/${job.id}/webhooks`);
+    const snapshot = JSON.stringify(history);
+    if (snapshot === content.dataset.snapshot) return;
+    content.dataset.snapshot = snapshot;
+    content.textContent = history.length ? '' : 'Belum ada event webhook untuk tugas ini.';
+    let eventId;
+    for (const entry of history) {
+      if (eventId !== entry.id) {
+        eventId = entry.id;
+        detail(content, `Tugas ${labels[entry.jobStatus].toLowerCase()} · ${deliveryLabels[entry.status]}`);
+        detail(content, `Event ${eventId}`);
+      }
+      if (entry.attempt !== null) {
+        const result = entry.httpStatus ? `HTTP ${entry.httpStatus}` : 'Tanpa respons HTTP';
+        detail(content, `Percobaan ${entry.attempt} · ${result} · ${timeFormat.format(new Date(entry.attemptedAt))}`);
+      }
+    }
+  } catch {
+    delete content.dataset.snapshot;
+    content.textContent = 'Riwayat gagal dimuat. Tutup lalu buka kembali untuk mencoba lagi.';
+  }
+}
+
+function section(panel, title) {
+  const heading = document.createElement('div');
+  heading.className = 'job-section';
+  heading.textContent = title;
   const content = document.createElement('div');
   content.setAttribute('role', 'status');
-  panel.append(summary, content);
-  let lastHistory;
-  panel.addEventListener('toggle', async () => {
+  panel.append(heading, content);
+  return content;
+}
+
+function jobDetails(job, role, open) {
+  const panel = document.createElement('details');
+  panel.className = 'job-panel';
+  const summary = document.createElement('summary');
+  summary.textContent = 'Detail tugas';
+  panel.append(summary);
+  const message = section(panel, 'Isi pesan');
+  if (role !== 'admin') message.textContent = 'Isi pesan hanya dapat dilihat admin.';
+  const history = webhooksEnabled && job.applicationName ? section(panel, 'Riwayat webhook') : null;
+  panel.addEventListener('toggle', () => {
     if (!panel.open) return;
-    if (lastHistory === undefined) content.textContent = 'Memuat pengiriman…';
-    try {
-      const history = await request(`/poc/jobs/${job.id}/webhooks`);
-      const snapshot = JSON.stringify(history);
-      if (snapshot === lastHistory) return;
-      lastHistory = snapshot;
-      content.textContent = history.length ? '' : 'Belum ada event webhook untuk tugas ini.';
-      let eventId;
-      for (const entry of history) {
-        if (eventId !== entry.id) {
-          eventId = entry.id;
-          detail(content, `Tugas ${labels[entry.jobStatus].toLowerCase()} · ${deliveryLabels[entry.status]}`);
-          detail(content, `Event ${eventId}`);
-        }
-        if (entry.attempt !== null) {
-          const result = entry.httpStatus ? `HTTP ${entry.httpStatus}` : 'Tanpa respons HTTP';
-          detail(content, `Percobaan ${entry.attempt} · ${result} · ${timeFormat.format(new Date(entry.attemptedAt))}`);
-        }
-      }
-    } catch {
-      lastHistory = undefined;
-      content.textContent = 'Riwayat gagal dimuat. Tutup lalu buka kembali untuk mencoba lagi.';
-    }
+    if (role === 'admin') void loadMessage(job, message);
+    if (history) void loadWebhooks(job, history);
   });
   panel.open = open;
   return panel;
@@ -96,7 +124,7 @@ function renderQueue({ pending, completed, failed, jobs }, role) {
   queueState.textContent = jobs.length ? '' : 'Belum ada tugas dalam antrean.';
   table.hidden = jobs.length === 0;
   limit.hidden = pending + completed + failed <= jobs.length;
-  const panels = new Map([...rows.querySelectorAll('.job-webhooks')].map(panel => [panel.closest('tr').id, panel]));
+  const panels = new Map([...rows.querySelectorAll('.job-panel')].map(panel => [panel.closest('tr').id, panel]));
   rows.replaceChildren(...jobs.map(job => {
     const row = document.createElement('tr');
     row.id = `job-${job.id}`;
@@ -120,11 +148,9 @@ function renderQueue({ pending, completed, failed, jobs }, role) {
       }, 'Menjadwalkan ulang…', 'Gagal menjadwalkan ulang. Muat ulang untuk melihat status tugas.'));
       status.append(retry);
     }
-    if (webhooksEnabled && job.applicationName) {
-      const panel = panels.get(row.id) ?? webhookDetails(job, selected);
-      status.append(panel);
-      if (panels.has(row.id) && panel.open) panel.dispatchEvent(new Event('toggle'));
-    }
+    const panel = panels.get(row.id) ?? jobDetails(job, role, selected);
+    status.append(panel);
+    if (panels.has(row.id) && panel.open) panel.dispatchEvent(new Event('toggle'));
     const time = cell('');
     detail(time, `Jadwal ${timeFormat.format(new Date(job.availableAt))}`);
     if (job.completedAt) detail(time, `Selesai ${timeFormat.format(new Date(job.completedAt))}`);
